@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Montage « Fléchette Black Friday » (LSMX, novembre 2026).
 
-python3 montage/projets/flechette_bf.py DOSSIER_RUSHS FIN_JOURJ.mp4 SORTIE.mp4
+python3 montage/projets/flechette_bf.py DOSSIER_RUSHS SORTIE.mp4
 
 Rushs attendus dans DOSSIER_RUSHS :
   IMG_0978.MOV  lancer (60 i/s)          IMG_0980.MOV  vue fléchette (60 i/s)
@@ -12,7 +12,7 @@ import json, os, subprocess, sys, tempfile, wave
 import cv2
 import numpy as np
 
-RUSH, FIN, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+RUSH, OUT = sys.argv[1], sys.argv[-1]
 W, H, FPS = 1080, 1920, 30
 TMP = tempfile.mkdtemp(prefix="flechette_")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,7 +58,7 @@ CINE = [lut_curve(lambda x: scurve(6.5)(x) * 0.97 + 0.03 * (1 - x) * 1.6),   # B
 POP = [lut_curve(lambda x: scurve(4.5)(x))] * 3                                 # look TikTok net
 
 yy, xx = np.mgrid[0:H, 0:W]
-VIG = (1 - 0.55 * (((xx - W / 2) / (W * 0.75)) ** 2 + ((yy - H / 2) / (H * 0.75)) ** 2)).clip(0.35, 1)[..., None].astype(np.float32)
+VIG = (1 - 0.35 * (((xx - W / 2) / (W * 0.75)) ** 2 + ((yy - H / 2) / (H * 0.75)) ** 2)).clip(0.6, 1)[..., None].astype(np.float32)
 VIG_SOFT = (1 - 0.3 * (((xx - W / 2) / (W * 0.8)) ** 2 + ((yy - H / 2) / (H * 0.8)) ** 2)).clip(0.6, 1)[..., None].astype(np.float32)
 rng = np.random.default_rng(5)
 GRAIN = [rng.normal(0, 7, (H // 2, W // 2)).astype(np.float32) for _ in range(4)]
@@ -69,8 +69,6 @@ def grade(img, look, f):
         hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); hsv[..., 1] = (hsv[..., 1] * 0.88).astype(np.uint8)
         img = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
         out = img.astype(np.float32) * VIG
-        g = cv2.resize(GRAIN[f % 4], (W, H))[..., None]
-        out += g
     else:
         hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); hsv[..., 1] = np.clip(hsv[..., 1] * 1.18, 0, 255).astype(np.uint8)
         img = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
@@ -83,7 +81,7 @@ def zoom(img, cx, cy, s):
     w, h = W / s, H / s
     x0 = min(max(cx - w / 2, 0), W - w); y0 = min(max(cy - h / 2, 0), H - h)
     M = np.float32([[s, 0, -x0 * s], [0, s, -y0 * s]])
-    return cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    return cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
 
 def zoom_blur(img, cx, cy, s, amount, n=7):
     acc = np.zeros((H, W, 3), np.float32)
@@ -107,7 +105,7 @@ easeIn = lambda x: min(max(x, 0), 1) ** 3
 
 # ------------------------------------------------------------------ encodage
 enc = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
-                        "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "15",
+                        "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "8",
                         "-pix_fmt", "yuv420p", os.path.join(TMP, "base.mp4")], stdin=subprocess.PIPE)
 frames = 0
 def emit(img):
@@ -131,35 +129,67 @@ def dart(t):
     ts = [p[0] for p in TRACK]
     return float(np.interp(t, ts, [p[1] for p in TRACK])), float(np.interp(t, ts, [p[2] for p in TRACK]))
 
-A2 = Reader(R("IMG_0978.MOV"), 1.26, 0.26, 59.94, interp=240)
+A2 = Reader(R("IMG_0978.MOV"), 1.26, 0.30, 59.94, interp=240)
+B = Reader(R("IMG_0980.MOV"), 2.0, 1.75, 59.94)
+BI = Reader(R("IMG_0980.MOV"), 2.86, 0.24, 59.94, interp=150)
+
+def cube(f1, f2, a):
+    """Rotation 3D façon cube : f1 (vue de côté) part à gauche, f2 (vue arrière) arrive de droite."""
+    D, h = 2.6 * W, W / 2
+    def proj(pts):
+        out = []
+        for x, y, zr in pts:
+            xr = x * np.cos(a) + zr * np.sin(a); zz = -x * np.sin(a) + zr * np.cos(a)
+            k = D / (zz + h + D)
+            out.append([W / 2 + xr * k, H / 2 + y * k])
+        return np.float32(out)
+    src = np.float32([[0, 0], [W, 0], [W, H], [0, H]])
+    q1 = proj([(-h, -H / 2, -h), (h, -H / 2, -h), (h, H / 2, -h), (-h, H / 2, -h)])
+    q2 = proj([(h, -H / 2, -h), (h, -H / 2, h), (h, H / 2, h), (h, H / 2, -h)])
+    canvas = np.zeros((H, W, 3), np.float32)
+    for img, q, light in ((f1, q1, np.cos(a) ** 0.6), (f2, q2, np.sin(a) ** 0.6)):
+        if light < 0.02:
+            continue
+        M = cv2.getPerspectiveTransform(src, q)
+        warped = cv2.warpPerspective(img, M, (W, H), flags=cv2.INTER_CUBIC)
+        mask = cv2.warpPerspective(np.full((H, W), 255, np.uint8), M, (W, H)) > 0
+        canvas[mask] = warped[mask] * (0.35 + 0.65 * light)
+    # on recadre pour éviter les bords noirs au milieu de la rotation
+    z = 1 + 0.32 * np.sin(2 * a)
+    return zoom(np.clip(canvas, 0, 255).astype(np.uint8), W / 2, H / 2, z)
+
 CUES["ralenti"] = now()
-dur2, t_src, n2 = 1.35, 1.28, int(1.35 * FPS)
-for i in range(n2):
+t_src, n2 = 1.28, int(1.25 * FPS)
+side = None
+for i in range(n2):                                                   # la caméra rejoint la fléchette et la suit de côté
     u = i / n2
-    v = 1.0 - 0.88 * ease(u / 0.28)                                   # vitesse : 1x → 0,12x
+    v = 1.0 - 0.86 * ease(u / 0.3)                                    # vitesse : 1x → 0,14x
     t_src += v / FPS
     img = A2.get(t_src)
     cx, cy = dart(t_src)
-    s = 1.1 + 2.9 * ease(u / 0.75)                                    # zoom qui suit la fléchette
-    cx += 0.16 * W / s                                                # fléchette un peu à gauche : on voit où elle va
-    if u > 0.82:                                                      # coup de zoom final (whip)
-        k = easeIn((u - 0.82) / 0.18)
-        img = zoom_blur(img, cx, cy, s * (1 + 2.5 * k), 0.25 * k + 0.02)
-    else:
-        img = zoom(img, cx, cy, s)
-    emit(bars(grade(img, CINE, frames), 1))
+    s = 1.0 + 0.95 * ease(u / 0.8)                                    # zoom modéré (qualité)
+    side = zoom(img, cx + 0.05 * W / s, cy, s)
+    emit(bars(grade(side, CINE, frames), 1))
+CUES["orbite"] = now()
+NORB = int(0.6 * FPS); tb = 2.05; prev = None
+for i in range(NORB):                                                 # rotation jusqu'à se retrouver derrière la fléchette
+    u = (i + 1) / NORB
+    a = (np.pi / 2) * (0.5 - 0.5 * np.cos(np.pi * u))                 # accélère puis freine
+    t_src += 0.14 / FPS
+    img = A2.get(t_src); cx, cy = dart(t_src)
+    f1 = zoom(img, cx + 0.05 * W / 1.95, cy, 1.95 + 0.4 * u)
+    f2 = zoom(B.get(tb), W / 2, H / 2, 1.25 - 0.25 * u)
+    out = cube(f1, f2, a)
+    if prev is not None:                                              # flou de mouvement
+        out = cv2.addWeighted(out, 0.6, prev, 0.4, 0)
+    prev = out
+    emit(bars(grade(out, CINE, frames), 1)); tb += 0.6 / FPS
 CUES["whip"] = now()
 
 # ================================================================== B — vue de la fléchette
-B = Reader(R("IMG_0980.MOV"), 2.0, 1.75, 59.94)
-BI = Reader(R("IMG_0980.MOV"), 2.86, 0.24, 59.94, interp=150)
-CX0, CY0 = 470, 1240                                                  # zone du 20 / pointe
-t = 2.05; i = 0
+t = tb; i = 0
 while t < 2.88:                                                       # approche, accélérée 1,25x
     img = B.get(t)
-    if i < 5:                                                         # sortie du whip : flou qui retombe
-        k = 1 - i / 5
-        img = zoom_blur(img, W / 2, H / 2, 1 + 0.6 * k, 0.3 * k + 0.01)
     emit(bars(grade(img, CINE, frames), 1)); t += 1.25 / FPS; i += 1
 CUES["ralenti_impact"] = now()
 t = 2.88
@@ -206,12 +236,9 @@ def dtime(t_src):
             return o + (t_src - a)
     return None
 
-# ================================================================== E — carte de fin (teaser Jour J)
 CUES["fin"] = now()
-E = Reader(FIN, 13.0, 4.6, 30)
-t = 13.0
-while t < 17.4:
-    emit(E.get(t)); t += 1 / FPS
+for i in range(10):                                                   # tenue finale 0,33 s
+    emit(img)
 TOTAL = now()
 enc.stdin.close(); enc.wait()
 
@@ -309,23 +336,13 @@ def heartbeat(t0, n, gap):
 put(drone(CUES["impact"] + 0.4), 0.0, 0.5)                             # nappe grave, tension
 put(whoosh(0.5, bright=0.25), CUES["ralenti"] - 0.1, 0.5)              # départ de la fléchette
 heartbeat(CUES["ralenti"] + 0.15, 2, 0.55)                             # ralenti : battements
-put(whoosh(0.6, up=True, bright=0.6), CUES["whip"] - 0.45, 0.8)        # zoom / whip
+put(whoosh(0.7, up=True, bright=0.6), CUES["orbite"] - 0.1, 0.8)        # rotation autour de la fléchette
 put(whoosh(0.7, up=True, bright=0.35), CUES["whip"] + 0.05, 0.55, pan=0.2)  # vol vers la cible
 put(thunk(), CUES["impact"], 1.0)                                      # impact propre
 put(thunk() * 0.35, CUES["large"] + 0.02, 0.6)                         # écho sur le plan large
 put(whoosh(0.35, up=False), CUES["face"] - 0.05, 0.5)
 put(boom(), CUES["face"] + 0.15, 0.7)                                  # BLACK FRIDAY
 put(boom(1.0), t20, 0.8)                                               # -20 %
-
-# musique LSMX sous la voix (à partir du plan face caméra)
-beat = os.path.join(HERE, "..", "musique", "beat_lsmx.wav")
-if os.path.exists(beat):
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", beat, "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
-                         capture_output=True).stdout
-    m = np.frombuffer(raw, np.int16) / 32768.0
-    seg = int((CUES["fin"] - CUES["face"]) * SR)
-    m = np.tile(m, seg // len(m) + 1)[:seg] * np.minimum(1, np.arange(seg) / (0.3 * SR))
-    put(m, CUES["face"], 0.22)
 
 # voix : nettoyée, puis recollée sur les jump cuts
 raw = subprocess.run(["ffmpeg", "-v", "error", "-i", R("IMG_0985.MOV"), "-af",
@@ -337,11 +354,6 @@ for a, b, o in DMAP:
     fd = int(0.01 * SR); seg[:fd] *= np.linspace(0, 1, fd); seg[-fd:] *= np.linspace(1, 0, fd)
     put(seg, o, 1.0)
 
-# son de la carte de fin (teaser Jour J)
-raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "13.0", "-t", "4.4", "-i", FIN, "-ac", "1", "-ar", str(SR),
-                      "-f", "s16le", "-"], capture_output=True).stdout
-put(np.frombuffer(raw, np.int16) / 32768.0, CUES["fin"], 0.9)
-
 mix = np.stack([L, Rr], 1); mix /= (np.abs(mix).max() + 1e-9) / 0.9
 wav = os.path.join(TMP, "son.wav")
 with wave.open(wav, "w") as w:
@@ -350,7 +362,7 @@ with wave.open(wav, "w") as w:
 # ================================================================== assemblage final
 subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", os.path.join(TMP, "base.mp4"), "-i", wav,
                 "-filter_complex", f"[0:v]ass='{ass}':fontsdir='{FONTS}'[v];[1:a]loudnorm=I=-14:TP=-1.5[a]",
-                "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
+                "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "13", "-tune", "film", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", "-shortest", OUT], check=True)
 json.dump({k: round(v, 3) for k, v in CUES.items()} | {"total": round(TOTAL, 2)}, open(OUT + ".cues.json", "w"), indent=1)
 print("OK", OUT, f"{TOTAL:.2f} s", CUES)
