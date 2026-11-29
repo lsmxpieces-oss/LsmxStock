@@ -114,108 +114,81 @@ def emit(img):
 now = lambda: frames / FPS
 CUES = {}   # moments clés (s, timeline finale) pour le son et les titres
 
-# ================================================================== A1 — le lancer (vitesse réelle)
-A = Reader(R("IMG_0978.MOV"), 0.45, 0.85, 59.94)
-for i in range(int(0.83 * FPS)):
-    t = 0.45 + i / FPS
-    img = A.get(t)
-    img = zoom(img, 700, 800, 1.06 + 0.04 * i / 25)                 # léger push-in
-    emit(bars(grade(img, CINE, frames), 1))
-
-# ================================================================== A2 — ralenti progressif + zoom sur la fléchette
+# ================================================================== A — le lancer, vitesse réelle
 TRACK = [(1.28, 384, 703), (1.33, 410, 703), (1.35, 470, 706), (1.367, 520, 708), (1.40, 589, 719),
          (1.434, 656, 730), (1.467, 718, 742), (1.50, 776, 757)]
 def dart(t):
     ts = [p[0] for p in TRACK]
     return float(np.interp(t, ts, [p[1] for p in TRACK])), float(np.interp(t, ts, [p[2] for p in TRACK]))
 
-A2 = Reader(R("IMG_0978.MOV"), 1.26, 0.30, 59.94, interp=240)
-B = Reader(R("IMG_0980.MOV"), 2.0, 1.75, 59.94)
-BI = Reader(R("IMG_0980.MOV"), 2.86, 0.24, 59.94, interp=150)
+import glob
+CG_DIR = os.environ.get("LSMX_CG", os.path.join(HERE, "flechette_cg", "frames"))
+CG = sorted(glob.glob(os.path.join(CG_DIR, "cg_*.png")))
+cgimg = lambda i: cv2.imread(CG[max(0, min(len(CG) - 1, i))])
 
-def cube(f1, f2, a):
-    """Rotation 3D façon cube : f1 (vue de côté) part à gauche, f2 (vue arrière) arrive de droite."""
-    D, h = 2.6 * W, W / 2
-    def proj(pts):
-        out = []
-        for x, y, zr in pts:
-            xr = x * np.cos(a) + zr * np.sin(a); zz = -x * np.sin(a) + zr * np.cos(a)
-            k = D / (zz + h + D)
-            out.append([W / 2 + xr * k, H / 2 + y * k])
-        return np.float32(out)
-    src = np.float32([[0, 0], [W, 0], [W, H], [0, H]])
-    q1 = proj([(-h, -H / 2, -h), (h, -H / 2, -h), (h, H / 2, -h), (-h, H / 2, -h)])
-    q2 = proj([(h, -H / 2, -h), (h, -H / 2, h), (h, H / 2, h), (h, H / 2, -h)])
-    canvas = np.zeros((H, W, 3), np.float32)
-    for img, q, light in ((f1, q1, np.cos(a) ** 0.6), (f2, q2, np.sin(a) ** 0.6)):
-        if light < 0.02:
-            continue
-        M = cv2.getPerspectiveTransform(src, q)
-        warped = cv2.warpPerspective(img, M, (W, H), flags=cv2.INTER_CUBIC)
-        mask = cv2.warpPerspective(np.full((H, W), 255, np.uint8), M, (W, H)) > 0
-        canvas[mask] = warped[mask] * (0.35 + 0.65 * light)
-    # on recadre pour éviter les bords noirs au milieu de la rotation
-    z = 1 + 0.32 * np.sin(2 * a)
-    return zoom(np.clip(canvas, 0, 255).astype(np.uint8), W / 2, H / 2, z)
+A = Reader(R("IMG_0978.MOV"), 0.45, 1.1, 59.94)
+t = 0.45
+while t < 1.33:
+    img = zoom(A.get(t), 700, 800, 1.05 + 0.06 * (t - 0.45) / 0.88)
+    emit(bars(grade(img, CINE, frames), 1)); t += 1 / FPS
+CUES["lacher"] = now()
 
-CUES["ralenti"] = now()
-t_src, n2 = 1.28, int(1.25 * FPS)
-side = None
-for i in range(n2):                                                   # la caméra rejoint la fléchette et la suit de côté
-    u = i / n2
-    v = 1.0 - 0.86 * ease(u / 0.3)                                    # vitesse : 1x → 0,14x
-    t_src += v / FPS
-    img = A2.get(t_src)
-    cx, cy = dart(t_src)
-    s = 1.0 + 0.95 * ease(u / 0.8)                                    # zoom modéré (qualité)
-    side = zoom(img, cx + 0.05 * W / s, cy, s)
-    emit(bars(grade(side, CINE, frames), 1))
-CUES["orbite"] = now()
-NORB = int(0.6 * FPS); tb = 2.05; prev = None
-for i in range(NORB):                                                 # rotation jusqu'à se retrouver derrière la fléchette
-    u = (i + 1) / NORB
-    a = (np.pi / 2) * (0.5 - 0.5 * np.cos(np.pi * u))                 # accélère puis freine
-    t_src += 0.14 / FPS
-    img = A2.get(t_src); cx, cy = dart(t_src)
-    f1 = zoom(img, cx + 0.05 * W / 1.95, cy, 1.95 + 0.4 * u)
-    f2 = zoom(B.get(tb), W / 2, H / 2, 1.25 - 0.25 * u)
-    out = cube(f1, f2, a)
-    if prev is not None:                                              # flou de mouvement
-        out = cv2.addWeighted(out, 0.6, prev, 0.4, 0)
-    prev = out
-    emit(bars(grade(out, CINE, frames), 1)); tb += 0.6 / FPS
-CUES["whip"] = now()
+# ================================================================== transition : coup de zoom sur la fléchette → plan 3D
+for i in range(4):
+    k = (i + 1) / 4; t += 1 / FPS
+    img = A.get(t); cx, cy = dart(t)
+    real = zoom_blur(img, cx, cy, 1.15 + 2.4 * easeIn(k), 0.18 * k + 0.02)
+    cg = zoom_blur(cgimg(0), W / 2, H / 2, 1 + 0.5 * (1 - k), 0.22 * (1 - k) + 0.01)
+    m = easeIn(k) * 0.85 + 0.15 * k
+    emit(bars(grade(cv2.addWeighted(real, 1 - m, cg, m, 0), CINE, frames), 1))
 
-# ================================================================== B — vue de la fléchette
-t = tb; i = 0
-while t < 2.88:                                                       # approche, accélérée 1,25x
-    img = B.get(t)
-    emit(bars(grade(img, CINE, frames), 1)); t += 1.25 / FPS; i += 1
-CUES["ralenti_impact"] = now()
-t = 2.88
-while t < 3.06:                                                       # ralenti à l'impact (0,4x)
-    emit(bars(grade(BI.get(t), CINE, frames), 1)); t += 0.4 / FPS
+# ================================================================== plan 3D : la caméra suit la fléchette puis passe derrière
+CUES["cg"] = now()
+for i in range(1, len(CG) - 2):
+    emit(bars(grade(cgimg(i), CINE, frames), 1))
+
+# ================================================================== raccord 3D → vraie vue fléchette (poussée avant)
+B = Reader(R("IMG_0980.MOV"), 2.38, 1.3, 59.94)
+tb = 2.42
+for i in range(3):
+    k = (i + 1) / 4
+    cg = zoom_blur(cgimg(len(CG) - 2 + min(i, 1)), W / 2, H / 2, 1 + 0.3 * k, 0.12 * k + 0.01)
+    real = zoom_blur(B.get(tb), W / 2, H / 2, 1 + 0.25 * (1 - k), 0.12 * (1 - k) + 0.01)
+    emit(bars(grade(cv2.addWeighted(cg, 1 - k, real, k, 0), CINE, frames), 1)); tb += 1 / FPS
+CUES["pov"] = now()
+while tb < 3.04:                                                      # vitesse réelle jusqu'à l'impact
+    emit(bars(grade(B.get(tb), CINE, frames), 1)); tb += 1 / FPS
 CUES["impact"] = now()
-SH = [(10, -6), (-7, 5), (4, -3), (-2, 1)]
-t = 3.06; i = 0; last = None
-while t < 3.50:                                                       # tenue + micro-secousse
-    img = B.get(t)
-    if i < len(SH):
-        img = shift(img, *SH[i])
-    last = img; emit(bars(grade(img, CINE, frames), 1)); t += 1 / FPS; i += 1
-for i in range(8):                                                    # image figée
-    emit(bars(grade(last, CINE, frames), 1))
+KICK = [1.045, 1.03, 1.017, 1.007]; SH = [(9, -6), (-6, 4), (3, -2), (-1, 1)]
+i = 0
+while tb < 3.55:                                                      # impact : petit coup de caméra, puis tenue
+    img = B.get(tb)
+    if i < 4:
+        img = shift(zoom(img, W / 2, H * 0.45, KICK[i]), *SH[i])
+    emit(bars(grade(img, CINE, frames), 1)); tb += 1 / FPS; i += 1
 
-# ================================================================== C — plan large (contrechamp)
-C = Reader(R("IMG_0981.MOV"), 0.6, 0.4, 29.97)
+# ================================================================== contrechamp large (coupe sèche)
+C = Reader(R("IMG_0981.MOV"), 0.6, 0.45, 29.97)
 CUES["large"] = now()
-t = 0.62; i = 0
-while t < 0.97:
-    img = zoom(C.get(t), 520, 760, 1.25 + 0.05 * i / 15)
-    emit(bars(grade(img, CINE, frames), 1)); t += 0.7 / FPS; i += 1
+t = 0.62; i = 0; lastC = None
+while t < 0.95:
+    lastC = zoom(C.get(t), 520, 760, 1.22 + 0.06 * i / 10)
+    emit(bars(grade(lastC, CINE, frames), 1)); t += 1 / FPS; i += 1
+
+# ================================================================== whip pan → face caméra
+D = Reader(R("IMG_0985.MOV"), 0.40, 6.4, 59.94)
+first = zoom(D.get(0.40), 560, 760, 1.0)
+CUES["whip_face"] = now()
+for i in range(5):
+    k = ease((i + 1) / 5); off = int(W * k)
+    canvas = np.zeros_like(first)
+    canvas[:, :W - off] = lastC[:, off:]; canvas[:, W - off:] = first[:, :off]
+    ksz = int(10 + 160 * np.sin(np.pi * (i + 0.5) / 5))
+    canvas = cv2.blur(canvas, (ksz, 1))
+    look = POP if k > 0.5 else CINE
+    emit(bars(grade(canvas, look, frames), 1))
 
 # ================================================================== D — face caméra (jump cuts + punch-in)
-D = Reader(R("IMG_0985.MOV"), 0.40, 6.4, 59.94)
 KEEP = [(0.40, 1.89), (2.02, 3.09), (3.34, 4.71), (4.80, 5.47), (5.66, 6.72)]
 PUNCH = [1.0, 1.09, 1.0, 1.13, 1.04]
 CUES["face"] = now(); DMAP = []
@@ -281,12 +254,12 @@ head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
 PlayResY: {H}
-WrapStyle: 0
+WrapStyle: 2
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,Anton,128,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,0,0,0,0,100,100,1,0,1,9,5,2,80,140,560,1
-Style: BF,Anton,160,&H00FFFFFF,&H00FFFFFF,&H00050505,&H00050505,0,0,0,0,100,100,2,0,3,22,0,8,80,140,300,1
+Style: BF,Anton,135,&H00FFFFFF,&H00FFFFFF,&H00050505,&H00050505,0,0,0,0,100,100,2,0,3,22,0,8,80,140,300,1
 Style: Badge,Anton,250,&H00FFFFFF,&H00FFFFFF,{RED},&H00000000,0,0,0,0,100,100,0,0,3,30,0,8,80,140,520,1
 Style: Site,Inter Black,62,&H00FFFFFF,&H00FFFFFF,{RED},&H00000000,0,0,0,0,100,100,0,0,3,20,0,8,80,140,900,1
 
@@ -333,14 +306,36 @@ def heartbeat(t0, n, gap):
         for o, g in ((0, 1), (0.16, 0.6)):
             t = tt(0.25); put(np.sin(2 * np.pi * 52 * t) * np.exp(-t * 18), t0 + k * gap + o, 0.6 * g)
 
-put(drone(CUES["impact"] + 0.4), 0.0, 0.5)                             # nappe grave, tension
-put(whoosh(0.5, bright=0.25), CUES["ralenti"] - 0.1, 0.5)              # départ de la fléchette
-heartbeat(CUES["ralenti"] + 0.15, 2, 0.55)                             # ralenti : battements
-put(whoosh(0.7, up=True, bright=0.6), CUES["orbite"] - 0.1, 0.8)        # rotation autour de la fléchette
-put(whoosh(0.7, up=True, bright=0.35), CUES["whip"] + 0.05, 0.55, pan=0.2)  # vol vers la cible
-put(thunk(), CUES["impact"], 1.0)                                      # impact propre
-put(thunk() * 0.35, CUES["large"] + 0.02, 0.6)                         # écho sur le plan large
-put(whoosh(0.35, up=False), CUES["face"] - 0.05, 0.5)
+def impact_pro(d=1.4):
+    """Fléchette qui se plante, version cinéma : clic + « tchock » boisé + sub qui descend + petite réverb."""
+    t = tt(d); n = len(t)
+    click = nz.standard_normal(n) * np.exp(-t * 2500)
+    hp = nz.standard_normal(n); hp = hp - onepole(hp, 0.35)
+    thock = onepole(hp, 0.6) * np.exp(-t * 70) * 1.3
+    body = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * k) for f, a, k in ((182, 0.9, 26), (265, 0.6, 34), (431, 0.35, 48), (870, 0.18, 70)))
+    sub = np.sin(2 * np.pi * np.cumsum(42 + 38 * np.exp(-t * 14)) / SR) * np.exp(-t * 6) * 1.1
+    dry = 0.7 * click + thock + body + sub
+    ir = onepole(nz.standard_normal(int(0.7 * SR)), 0.25) * np.exp(-tt(0.7) * 7)
+    wet = np.convolve(dry[: int(0.25 * SR)], ir)[:n] * 0.012
+    x = dry + np.pad(wet, (0, max(0, n - len(wet))))[:n]
+    return np.tanh(1.3 * x / np.abs(x).max())
+def flyby(d, pan_from=-0.8, pan_to=0.8):
+    t = tt(d); k = t / d
+    x = onepole(nz.standard_normal(len(t)), 0.04 + 0.5 * np.sin(np.pi * k) ** 2) * np.sin(np.pi * k) ** 1.2 * 2.6
+    return x
+
+dr = drone(CUES["impact"] - 0.08)
+put(dr, 0.0, 0.32)                                                     # nappe grave (coupée juste avant l'impact)
+put(whoosh(0.35, bright=0.3), CUES["lacher"] - 0.12, 0.55)             # bras qui lance
+put(whoosh(0.3, up=True, bright=0.7), CUES["lacher"], 0.7)             # coup de zoom
+fb = flyby(CUES["pov"] - CUES["cg"] + 0.1)
+seg = len(fb) // 2
+put(fb[:seg], CUES["cg"], 0.75, pan=-0.6); put(fb[seg:], CUES["cg"] + seg / SR, 0.75, pan=0.6)   # passage gauche → droite
+put(whoosh(0.5, up=True, bright=0.55), CUES["pov"] - 0.25, 0.6)       # ruée vers la cible
+put(impact_pro(), CUES["impact"], 1.0)                                 # impact
+put(boom(1.6) * 0.5, CUES["impact"] + 0.01, 0.55)                      # queue grave
+put(impact_pro(0.6) * 0.3, CUES["large"], 0.6)                         # contrechamp
+put(whoosh(0.3, up=False, bright=0.6), CUES["whip_face"] - 0.05, 0.75) # whip pan
 put(boom(), CUES["face"] + 0.15, 0.7)                                  # BLACK FRIDAY
 put(boom(1.0), t20, 0.8)                                               # -20 %
 
