@@ -121,40 +121,19 @@ def dart(t):
     ts = [p[0] for p in TRACK]
     return float(np.interp(t, ts, [p[1] for p in TRACK])), float(np.interp(t, ts, [p[2] for p in TRACK]))
 
-import glob
-CG_DIR = os.environ.get("LSMX_CG", os.path.join(HERE, "flechette_cg", "frames"))
-CG = sorted(glob.glob(os.path.join(CG_DIR, "cg_*.png")))
-cgimg = lambda i: cv2.imread(CG[max(0, min(len(CG) - 1, i))])
-
 A = Reader(R("IMG_0978.MOV"), 0.45, 1.1, 59.94)
 t = 0.45
 while t < 1.33:
     img = zoom(A.get(t), 700, 800, 1.05 + 0.06 * (t - 0.45) / 0.88)
     emit(bars(grade(img, CINE, frames), 1)); t += 1 / FPS
 CUES["lacher"] = now()
+while t < 1.40:                                                       # la fléchette quitte la main
+    img = zoom(A.get(t), 700, 800, 1.05 + 0.06 * (t - 0.45) / 0.88)
+    emit(bars(grade(img, CINE, frames), 1)); t += 1 / FPS
 
-# ================================================================== transition : coup de zoom sur la fléchette → plan 3D
-for i in range(4):
-    k = (i + 1) / 4; t += 1 / FPS
-    img = A.get(t); cx, cy = dart(t)
-    real = zoom_blur(img, cx, cy, 1.15 + 2.4 * easeIn(k), 0.18 * k + 0.02)
-    cg = zoom_blur(cgimg(0), W / 2, H / 2, 1 + 0.5 * (1 - k), 0.22 * (1 - k) + 0.01)
-    m = easeIn(k) * 0.85 + 0.15 * k
-    emit(bars(grade(cv2.addWeighted(real, 1 - m, cg, m, 0), CINE, frames), 1))
-
-# ================================================================== plan 3D : la caméra suit la fléchette puis passe derrière
-CUES["cg"] = now()
-for i in range(1, len(CG) - 2):
-    emit(bars(grade(cgimg(i), CINE, frames), 1))
-
-# ================================================================== raccord 3D → vraie vue fléchette (poussée avant)
-B = Reader(R("IMG_0980.MOV"), 2.38, 1.3, 59.94)
-tb = 2.42
-for i in range(3):
-    k = (i + 1) / 4
-    cg = zoom_blur(cgimg(len(CG) - 2 + min(i, 1)), W / 2, H / 2, 1 + 0.3 * k, 0.12 * k + 0.01)
-    real = zoom_blur(B.get(tb), W / 2, H / 2, 1 + 0.25 * (1 - k), 0.12 * (1 - k) + 0.01)
-    emit(bars(grade(cv2.addWeighted(cg, 1 - k, real, k, 0), CINE, frames), 1)); tb += 1 / FPS
+# ================================================================== coupe nette → vue de la fléchette (vitesse réelle)
+B = Reader(R("IMG_0980.MOV"), 2.0, 1.6, 59.94)
+tb = 2.12
 CUES["pov"] = now()
 while tb < 3.04:                                                      # vitesse réelle jusqu'à l'impact
     emit(bars(grade(B.get(tb), CINE, frames), 1)); tb += 1 / FPS
@@ -319,18 +298,10 @@ def impact_pro(d=1.4):
     wet = np.convolve(dry[: int(0.25 * SR)], ir)[:n] * 0.012
     x = dry + np.pad(wet, (0, max(0, n - len(wet))))[:n]
     return np.tanh(1.3 * x / np.abs(x).max())
-def flyby(d, pan_from=-0.8, pan_to=0.8):
-    t = tt(d); k = t / d
-    x = onepole(nz.standard_normal(len(t)), 0.04 + 0.5 * np.sin(np.pi * k) ** 2) * np.sin(np.pi * k) ** 1.2 * 2.6
-    return x
-
 dr = drone(CUES["impact"] - 0.08)
 put(dr, 0.0, 0.32)                                                     # nappe grave (coupée juste avant l'impact)
 put(whoosh(0.35, bright=0.3), CUES["lacher"] - 0.12, 0.55)             # bras qui lance
-put(whoosh(0.3, up=True, bright=0.7), CUES["lacher"], 0.7)             # coup de zoom
-fb = flyby(CUES["pov"] - CUES["cg"] + 0.1)
-seg = len(fb) // 2
-put(fb[:seg], CUES["cg"], 0.75, pan=-0.6); put(fb[seg:], CUES["cg"] + seg / SR, 0.75, pan=0.6)   # passage gauche → droite
+put(whoosh(0.9, up=True, bright=0.5), CUES["pov"] - 0.05, 0.7)     # vol vers la cible
 put(whoosh(0.5, up=True, bright=0.55), CUES["pov"] - 0.25, 0.6)       # ruée vers la cible
 put(impact_pro(), CUES["impact"], 1.0)                                 # impact
 put(boom(1.6) * 0.5, CUES["impact"] + 0.01, 0.55)                      # queue grave
