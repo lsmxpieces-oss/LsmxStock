@@ -121,19 +121,28 @@ def dart(t):
     ts = [p[0] for p in TRACK]
     return float(np.interp(t, ts, [p[1] for p in TRACK])), float(np.interp(t, ts, [p[2] for p in TRACK]))
 
-A = Reader(R("IMG_0978.MOV"), 0.45, 1.1, 59.94)
-t = 0.45
-while t < 1.33:
-    img = zoom(A.get(t), 700, 800, 1.05 + 0.06 * (t - 0.45) / 0.88)
+A = Reader(R("IMG_0978.MOV"), 0.15, 1.2, 59.94)
+AZ = Reader(R("IMG_0978.MOV"), 1.20, 0.34, 59.94, interp=120)
+t = 0.15
+while t < 1.22:                                                       # préparation + lancer, vitesse réelle
+    img = zoom(A.get(t), 700, 800, 1.04 + 0.05 * (t - 0.15) / 1.07)
     emit(bars(grade(img, CINE, frames), 1)); t += 1 / FPS
 CUES["lacher"] = now()
-while t < 1.40:                                                       # la fléchette quitte la main
-    img = zoom(A.get(t), 700, 800, 1.05 + 0.06 * (t - 0.45) / 0.88)
-    emit(bars(grade(img, CINE, frames), 1)); t += 1 / FPS
+# zoom qui rattrape la fléchette (léger ralenti 0,5x seulement pendant le zoom)
+t, n = 1.22, int(0.56 * FPS)
+for i in range(n):
+    u = (i + 1) / n
+    t += 0.5 / FPS
+    cx, cy = dart(t)
+    k = 0.5 - 0.5 * np.cos(np.pi * u)                                 # démarre et s'arrête en douceur
+    s_ = 1.09 + 1.35 * k
+    fx = 700 + (cx + 0.08 * W / s_ - 700) * min(1, 1.6 * k)           # le cadre glisse vers la fléchette
+    fy = 800 + (cy - 800) * min(1, 1.6 * k)
+    emit(bars(grade(zoom(AZ.get(t), fx, fy, s_), CINE, frames), 1))
 
 # ================================================================== coupe nette → vue de la fléchette (vitesse réelle)
-B = Reader(R("IMG_0980.MOV"), 2.0, 1.6, 59.94)
-tb = 2.12
+B = Reader(R("IMG_0980.MOV"), 1.65, 1.95, 59.94)
+tb = 1.95
 CUES["pov"] = now()
 while tb < 3.04:                                                      # vitesse réelle jusqu'à l'impact
     emit(bars(grade(B.get(tb), CINE, frames), 1)); tb += 1 / FPS
@@ -298,14 +307,29 @@ def impact_pro(d=1.4):
     wet = np.convolve(dry[: int(0.25 * SR)], ir)[:n] * 0.012
     x = dry + np.pad(wet, (0, max(0, n - len(wet))))[:n]
     return np.tanh(1.3 * x / np.abs(x).max())
+def gros_boom(d=1.8):
+    """Boom grave très tendance (style « vine boom ») : attaque sèche + basse qui descend + saturation."""
+    t = tt(d)
+    f = 48 + 95 * np.exp(-t * 22)
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 2.6)
+    harm = np.sin(2 * np.pi * 2 * np.cumsum(f) / SR) * np.exp(-t * 6) * 0.35
+    knock = onepole(nz.standard_normal(len(t)), 0.25) * np.exp(-t * 55) * 0.9
+    x = np.tanh(2.4 * (body + harm + knock))
+    return x * np.minimum(1, t / 0.002)
+def riser_inverse(d=0.7):
+    t = tt(d); k = t / d
+    x = onepole(nz.standard_normal(len(t)), 0.03 + 0.6 * k ** 2) * k ** 3 * 2.2
+    x[-int(0.02 * SR):] *= np.linspace(1, 0, int(0.02 * SR))
+    return x
+
 dr = drone(CUES["impact"] - 0.08)
 put(dr, 0.0, 0.32)                                                     # nappe grave (coupée juste avant l'impact)
 put(whoosh(0.35, bright=0.3), CUES["lacher"] - 0.12, 0.55)             # bras qui lance
 put(whoosh(0.9, up=True, bright=0.5), CUES["pov"] - 0.05, 0.7)     # vol vers la cible
 put(whoosh(0.5, up=True, bright=0.55), CUES["pov"] - 0.25, 0.6)       # ruée vers la cible
-put(impact_pro(), CUES["impact"], 1.0)                                 # impact
-put(boom(1.6) * 0.5, CUES["impact"] + 0.01, 0.55)                      # queue grave
-put(impact_pro(0.6) * 0.3, CUES["large"], 0.6)                         # contrechamp
+put(riser_inverse(0.7), CUES["impact"] - 0.7, 0.55)                    # aspiration juste avant
+put(gros_boom(), CUES["impact"], 1.0)                                  # impact : boom grave façon meme
+put(gros_boom(1.0) * 0.25, CUES["large"], 0.5)                          # rappel sur le contrechamp
 put(whoosh(0.3, up=False, bright=0.6), CUES["whip_face"] - 0.05, 0.75) # whip pan
 put(boom(), CUES["face"] + 0.15, 0.7)                                  # BLACK FRIDAY
 put(boom(1.0), t20, 0.8)                                               # -20 %
