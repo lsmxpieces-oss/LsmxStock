@@ -689,7 +689,7 @@ function counts(){return{commandes:ORDERS.filter(o=>o.st==='payee'||o.st==='pret
 function renderNav(cur){
   const c=counts();
   $('#nav').innerHTML=PAGES.map(([k,ic,l])=>`<button class="${k===cur?'on':''}" onclick="go('${k}')"><span class="ic">${ic}</span>${l}${c[k]?`<span class="cnt">${c[k]}</span>`:''}</button>`).join('');
-  $('#bottom').innerHTML=PAGES.filter(p=>!['connexions','stats','fournisseurs'].includes(p[0])).map(([k,ic,l])=>`<button class="${k===cur?'on':''}" onclick="go('${k}')"><span class="ic">${ic}</span>${l}</button>`).join('')+`<button class="${['stats','connexions'].includes(cur)?'on':''}" onclick="go('stats')"><span class="ic">📊</span>Stats</button>`;
+  $('#bottom').innerHTML=PAGES.filter(p=>!['connexions','stats','fournisseurs'].includes(p[0])).map(([k,ic,l])=>`<button class="${k===cur?'on':''}" onclick="go('${k}')"><span class="ic">${ic}</span>${l}</button>`).join('')+`<button class="${['fournisseurs','stats','connexions'].includes(cur)?'on':''}" onclick="go('fournisseurs')"><span class="ic">🚚</span>Fournis.</button>`;
   $('#bellN').textContent=c.messages;
 }
 function go(k){
