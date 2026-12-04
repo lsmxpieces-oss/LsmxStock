@@ -594,7 +594,7 @@ async function loadFin(){
 }
 function computeRow(r){
   const e=(ENVOIS.data||{})[r.key];const g=(CREG.data.grille||{})[r.method];
-  if(e&&e.c!=null&&e.c!==''){r.envoi=+e.c;r.envoiSrc=e.src==='facture'?'facture':'saisi'}
+  if(e&&e.c!=null&&e.c!==''){r.envoi=+e.c;r.envoiSrc=e.src==='facture'?(r.ch==='ebay'?'étiquette eBay':'facture '+(e.inv&&/^W/.test(e.inv)?'Chronopost':'transporteur')):'saisi'}
   else if(g!=null&&g!==''){r.envoi=+g;r.envoiSrc='grille (estimé)'}
   else{r.envoi=null;r.envoiSrc='manquant'}
   const def=CREG.data.coutDefaut;const hasDef=def!=null&&def!=='';
