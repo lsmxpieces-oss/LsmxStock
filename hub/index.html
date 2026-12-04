@@ -552,7 +552,7 @@ function switchProfile(){try{sessionStorage.removeItem('lsmx_profile')}catch(e){
 const EU=['FR','BE','DE','IT','ES','PT','NL','LU','IE','AT','FI','SE','DK','PL','CZ','SK','SI','HR','HU','RO','BG','GR','CY','MT','LV','LT','EE'];
 const r2=x=>Math.round((x+Number.EPSILON)*100)/100;
 const eur2=x=>x==null||isNaN(x)?'—':x.toLocaleString('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:2});
-let FIN={rows:[],loaded:false,err:null},ENVOIS={data:{},version:0},CREG={data:{grille:{}},version:0};
+let FIN={rows:[],loaded:false,err:null},ENVOIS={data:{},version:0},CREG={data:{grille:{},coutDefaut:9},version:0};
 let finPer='mois',finCh='all',finFrom='',finTo='';
 async function loadStore(k,def){try{const j=await hubApi('store/'+k);return{data:j.data||def,version:j.version||0}}catch(e){return{data:def,version:0}}}
 async function saveStore(k,obj){const j=await hubApi('store/'+k,{data:obj.data,version:obj.version});obj.version=j.version}
@@ -561,7 +561,7 @@ async function loadFin(){
   const F='id,number,status,date_created,date_paid,total,total_tax,shipping_total,shipping_tax,discount_total,payment_method,payment_method_title,billing,shipping,line_items,shipping_lines,fee_lines,refunds,meta_data,currency';
   let wo=[];for(let p=1;p<=30;p++){const x=await wc(`orders?per_page=100&page=${p}&status=completed,refunded,processing,on-hold&_fields=${F}`);wo=wo.concat(x.j);if(p>=x.pages)break}
   const eb=await hubApi('ebay-orders');
-  [ENVOIS,CREG]=await Promise.all([loadStore('envois',{}),loadStore('chiffres_reglages',{grille:{}})]);
+  [ENVOIS,CREG]=await Promise.all([loadStore('envois',{}),loadStore('chiffres_reglages',{grille:{},coutDefaut:9})]);
   const byId={},bySku={};PARTS.forEach(p=>{byId[p.id]=p;bySku[String(p.sku)]=p});
   const rows=[];
   wo.forEach(o=>{
@@ -596,9 +596,11 @@ function computeRow(r){
   if(e&&e.c!=null&&e.c!==''){r.envoi=+e.c;r.envoiSrc=e.src==='facture'?'facture':'saisi'}
   else if(g!=null&&g!==''){r.envoi=+g;r.envoiSrc='grille (estimé)'}
   else{r.envoi=null;r.envoiSrc='manquant'}
-  const costs=r.items.map(i=>i.cost);r.achatManquant=costs.some(c=>c==null);r.achat=r2(costs.reduce((a,c)=>a+(c||0),0));
+  const def=CREG.data.coutDefaut;const hasDef=def!=null&&def!=='';
+  r.achatMoyenne=0;const costs=r.items.map(i=>{if(i.cost!=null)return i.cost;if(hasDef){r.achatMoyenne+=i.qty||1;return r2((+def)*(i.qty||1))}return null});
+  r.achatManquant=costs.some(c=>c==null);r.achat=r2(costs.reduce((a,c)=>a+(c||0),0));
   r.full=r.remb>0&&r.remb>=r.enc-0.01; // remboursée en totalité
-  if(r.full){r.achat=0;r.achatManquant=false} // pièce revenue en stock : pas de coût d'achat sur cette vente
+  if(r.full){r.achat=0;r.achatManquant=false;r.achatMoyenne=0} // pièce revenue en stock : pas de coût d'achat sur cette vente
   r.marge=r.net==null?null:r2(r.net-(r.envoi||0)-r.achat);
   r.complete=r.net!=null&&r.envoi!=null&&!r.achatManquant;
   const ventTTC=r2(r.enc-r.remb);const base=r2(ventTTC-r.achat);
@@ -617,7 +619,7 @@ function finRange(){const now=new Date();let a,b=new Date(now.getFullYear(),now.
 function finRows(ch){const[a,b]=finRange();return FIN.rows.filter(r=>r.date>=a&&r.date<b&&(ch==='all'||r.ch===ch))}
 function finSum(rows){const s=k=>r2(rows.reduce((a,r)=>a+(r[k]||0),0));
   return{n:rows.length,enc:s('enc'),pieces:s('pieces'),ship:s('ship'),remb:s('remb'),fee:s('fee'),net:s('net'),envoi:s('envoi'),achat:s('achat'),marge:s('marge'),tva:s('tva'),margeApres:s('margeApres'),
-    envoiManq:rows.filter(r=>r.envoi==null).length,envoiEst:rows.filter(r=>r.envoiSrc==='grille (estimé)').length,achatManq:rows.filter(r=>r.achatManquant).length,feeManq:rows.filter(r=>r.fee==null).length,ecarts:rows.filter(r=>r.ecart!=null).length,wooTax:s('wooTax')}}
+    envoiManq:rows.filter(r=>r.envoi==null).length,achatMoy:rows.reduce((a,r)=>a+(r.achatMoyenne||0),0),envoiEst:rows.filter(r=>r.envoiSrc==='grille (estimé)').length,achatManq:rows.filter(r=>r.achatManquant).length,feeManq:rows.filter(r=>r.fee==null).length,ecarts:rows.filter(r=>r.ecart!=null).length,wooTax:s('wooTax')}}
 function finBlock(t,rows,col){const S=finSum(rows);const pct=(x)=>S.enc?(Math.round(x/S.enc*1000)/10).toLocaleString('fr-FR')+' %':'';const inc=S.envoiManq||S.achatManq||S.feeManq;
   const line=(l,v,sub,cls='',neg)=>`<div style="display:flex;padding:7px 0;border-bottom:1px dashed var(--line);gap:10px"><span>${l}${sub?`<small style="display:block;color:var(--mute);font-size:12px">${sub}</small>`:''}</span><b class="${cls}" style="margin-left:auto;white-space:nowrap">${neg&&v?'− ':''}${eur2(v)}</b></div>`;
   return `<div class="card" style="border-top:3px solid ${col}"><h2>${t} <span style="color:var(--mute);font-weight:500;text-transform:none;letter-spacing:0">· ${S.n} ventes</span></h2>
@@ -628,7 +630,7 @@ function finBlock(t,rows,col){const S=finSum(rows);const pct=(x)=>S.enc?(Math.ro
    ${line('= Net reçu',S.net,'ce qui arrive sur le compte','')}
    ${line('Coût réel des envois',S.envoiManq===S.n&&S.n?null:S.envoi,S.envoiManq?`⚠️ ${S.envoiManq} envoi${S.envoiManq>1?'s':''} sans coût renseigné`:S.envoiEst?`dont ${S.envoiEst} estimés (grille)`:'tous renseignés','',true)}
    ${line('Livraison : facturée − coût réel',S.envoiManq?null:r2(S.ship-S.envoi),S.envoiManq?'calculable quand tous les coûts d\'envoi seront renseignés':'',S.ship-S.envoi>=0?'up':'')}
-   ${line('Prix d\'achat des pièces vendues',S.achat,S.achatManq?`⚠️ ${S.achatManq} vente${S.achatManq>1?'s':''} avec prix d'achat manquant`:'','',true)}
+   ${line('Prix d\'achat des pièces vendues',S.achat,S.achatManq?`⚠️ ${S.achatManq} vente${S.achatManq>1?'s':''} avec prix d'achat manquant`:S.achatMoy?`dont ${S.achatMoy} pièce${S.achatMoy>1?'s':''} sans prix sur la fiche, comptée${S.achatMoy>1?'s':''} au prix moyen (${eur2(+CREG.data.coutDefaut)})`:'prix des fiches','',true)}
    <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>${inc?'Marge provisoire':'Marge'}</b><small style="display:block;color:var(--mute);font-size:12px">net reçu − envois − achats${inc?' · données manquantes : sera plus basse':''}</small></span><b style="margin-left:auto;color:var(--green);font-size:20px">${eur2(S.marge)}</b></div>
    ${line('TVA sur la marge (estimation)',S.tva,'20/120 de (vente TTC − prix d\'achat), hors pays hors UE','',true)}
    <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>${inc?'Marge après TVA (provisoire)':'Marge après TVA'}</b></span><b style="margin-left:auto;color:var(--green);font-size:22px">${eur2(S.margeApres)}</b></div>
@@ -657,25 +659,25 @@ function renderFin(){
    ${chart}
    <div class="card" style="margin-top:16px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Détail vente par vente</h2>
      <div class="tabs" style="margin:0 0 0 auto">${[['all','Tout'],['site','Site'],['ebay','eBay']].map(([k,l])=>`<button class="tab ${finCh===k?'on':''}" onclick="finCh='${k}';renderFin()">${l}</button>`).join('')}</div>
-     <button class="btn sm" onclick="finCsv()">📋 Copier pour Excel</button><button class="btn sm" onclick="editGrille()">🚚 Grille des coûts d'envoi</button></div>
+     <button class="btn sm" onclick="finCsv()">📋 Copier pour Excel</button><button class="btn sm" onclick="editGrille()">⚙️ Réglages (envois, prix moyen)</button></div>
    <div style="overflow:auto;margin-top:12px"><table class="tbl" style="font-size:13px;min-width:1100px"><thead><tr><th>Date</th><th>Vente</th><th>Encaissé</th><th>dont livr.</th><th>Remb.</th><th>Frais</th><th>Net reçu</th><th>Coût envoi</th><th>Achat</th><th>Marge</th><th>TVA marge</th><th>Après TVA</th></tr></thead><tbody>
    ${list.map((r,i)=>`<tr><td>${r.date.toLocaleDateString('fr-FR')}</td><td><span class="ch ${r.ch==='site'?'woo':'ebay'}">${r.ch==='site'?'SITE':'eBay'}</span> <a href="${r.link}" target="_blank" style="color:var(--blue)">${r.ch==='site'?r.ref:'…'+r.ref.slice(-6)}</a><small style="display:block;color:var(--mute)">${(r.client||'').slice(0,22)} · ${r.country}${r.status?' · '+r.status:''}</small><small style="display:block;color:var(--mute);max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${r.items.map(i=>i.name).join(' + ').replace(/"/g,'')}">${r.items.map(i=>i.name).join(' + ')}</small></td>
      <td>${eur2(r.enc)}</td><td>${eur2(r.ship)}</td><td>${r.remb?'−'+eur2(r.remb):''}</td><td>${r.fee==null?'<span style="color:var(--pink)">inconnu</span>':'−'+eur2(r.fee)}<small style="display:block;color:var(--mute)">${r.feeSrc}</small></td>
      <td><b>${eur2(r.net)}</b>${r.ecart!=null?`<small style="display:block;color:var(--pink)">écart ${eur2(r.ecart)}</small>`:''}</td>
      <td><input type="number" step="0.01" min="0" value="${(ENVOIS.data[r.key]||{}).c??''}" placeholder="${r.envoiSrc==='grille (estimé)'?r.envoi:'€'}" onchange="setEnvoi('${r.key}',this.value)" style="width:76px;background:var(--bg2);border:1px solid ${r.envoi==null?'var(--pink)':'var(--line)'};border-radius:7px;padding:5px"><small style="display:block">${src(r.envoiSrc)} · ${r.methodTitle.replace('Chronopost - ','Chrono ').slice(0,26)}</small></td>
-     <td>${r.achatManquant?'<span style="color:var(--pink)">manquant</span>':'−'+eur2(r.achat)}</td>
+     <td>${r.achatManquant?'<span style="color:var(--pink)">manquant</span>':'−'+eur2(r.achat)}${r.achatMoyenne?'<small style="display:block;color:var(--amber)">prix moyen</small>':''}</td>
      <td><b style="color:${r.marge==null?'var(--mute)':r.marge>=0?'var(--green)':'var(--pink)'}">${eur2(r.marge)}</b>${r.complete?'':'<small style="display:block;color:var(--amber)">incomplète</small>'}</td>
      <td>${r.horsUE?'<small>hors UE</small>':eur2(r.tva)}</td><td><b>${eur2(r.margeApres)}</b></td></tr>`).join('')}</tbody></table></div>
-   <p style="color:var(--mute);font-size:12px;margin-top:10px;line-height:1.5">Sources : montants de vente, livraison facturée, remboursements et frais lus dans WooCommerce (Stripe/PayPal) et dans l'API eBay. Prix d'achat : champ « prix d'achat » de chaque fiche. Coût d'envoi : saisi ou importé de la facture ; « estimé » = grille. TVA sur la marge = estimation indicative (20/120 de vente TTC − prix d'achat, 0 hors UE et sur les ventes remboursées) : ton comptable reste la référence. Pour info, WooCommerce affiche ${eur2(S.wooTax)} de TVA dans les prix du site sur la période.</p></div>`;
+   <p style="color:var(--mute);font-size:12px;margin-top:10px;line-height:1.5">Sources : montants de vente, livraison facturée, remboursements et frais lus dans WooCommerce (Stripe/PayPal) et dans l'API eBay. Prix d'achat : champ « prix d'achat » de chaque fiche ; si la fiche n'en a pas, prix moyen réglé (9 € par défaut). Coût d'envoi : saisi ou importé de la facture ; « estimé » = grille. TVA sur la marge = estimation indicative (20/120 de vente TTC − prix d'achat, 0 hors UE et sur les ventes remboursées) : ton comptable reste la référence. Pour info, WooCommerce affiche ${eur2(S.wooTax)} de TVA dans les prix du site sur la période.</p></div>`;
 }
 async function setEnvoi(key,v){const d=ENVOIS.data||{};if(v===''||v==null)delete d[key];else d[key]={c:r2(+v),src:'saisi',by:PROFILE||'',at:new Date().toISOString()};ENVOIS.data=d;
   try{await saveStore('envois',ENVOIS);FIN.rows.forEach(r=>r.key===key&&computeRow(r));renderFin();toast('✅ Coût d\'envoi enregistré')}catch(e){toast('⚠️ '+e.message);ENVOIS=await loadStore('envois',{});FIN.rows.forEach(computeRow);renderFin()}}
 function editGrille(){const g=CREG.data.grille||{};const meth={};FIN.rows.forEach(r=>{meth[r.method]=meth[r.method]||{t:r.methodTitle,n:0};meth[r.method].n++});
   $('#drawer').innerHTML=`<div class="dr-head"><div class="thumb" style="width:52px;height:52px;font-size:26px">🚚</div><div><h1 style="font-size:28px">Grille des coûts d'envoi</h1><div style="color:var(--mute)">Ce que TE coûte un envoi, par mode de livraison. Sert d'estimation quand le coût exact n'est pas saisi.</div></div><button class="x" onclick="closeDrawer()">×</button></div>
-  <div class="dr-body">${Object.entries(meth).sort((a,b)=>b[1].n-a[1].n).map(([k,m])=>`<label style="display:flex;align-items:center;gap:10px"><span style="flex:1">${m.t}<small style="display:block;color:var(--mute)">${m.n} envois</small></span><input data-k="${k}" type="number" step="0.01" min="0" value="${g[k]??''}" placeholder="€" style="width:100px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px"></label>`).join('')}
+  <div class="dr-body"><label style="display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)"><span style="flex:1"><b>Prix d'achat moyen d'une pièce</b><small style="display:block;color:var(--mute)">utilisé seulement quand la fiche n'a pas de prix d'achat</small></span><input id="coutDef" type="number" step="0.01" min="0" value="${CREG.data.coutDefaut??''}" style="width:100px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px"></label>${Object.entries(meth).sort((a,b)=>b[1].n-a[1].n).map(([k,m])=>`<label style="display:flex;align-items:center;gap:10px"><span style="flex:1">${m.t}<small style="display:block;color:var(--mute)">${m.n} envois</small></span><input data-k="${k}" type="number" step="0.01" min="0" value="${g[k]??''}" placeholder="€" style="width:100px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px"></label>`).join('')}
   <div style="font-size:13px;color:var(--mute)">Laisse vide si tu ne sais pas : le Hub l'indiquera comme manquant plutôt que d'inventer.</div>
   <div class="actions"><button class="btn primary" onclick="saveGrille()">💾 Enregistrer</button></div></div>`;openDrawer()}
-async function saveGrille(){const g={};document.querySelectorAll('#drawer input[data-k]').forEach(i=>{if(i.value!=='')g[i.dataset.k]=r2(+i.value)});CREG.data.grille=g;
+async function saveGrille(){const g={};document.querySelectorAll('#drawer input[data-k]').forEach(i=>{if(i.value!=='')g[i.dataset.k]=r2(+i.value)});CREG.data.grille=g;const cd=$('#coutDef').value;CREG.data.coutDefaut=cd===''?null:r2(+cd);
   try{await saveStore('chiffres_reglages',CREG);FIN.rows.forEach(computeRow);closeDrawer();renderFin();toast('✅ Grille enregistrée')}catch(e){toast('⚠️ '+e.message)}}
 function finCsv(){const rows=finCh==='all'?finRows('all'):finRows(finCh);const f=x=>x==null?'':String(x).replace('.',',');
   const head=['Date','Canal','Référence','Client','Pays','Pièces','Encaissé','dont livraison','Remboursé','Frais','Source frais','Net reçu','Coût envoi','Source envoi','Prix achat','Achat manquant','Marge','TVA marge (estim.)','Marge après TVA'];
