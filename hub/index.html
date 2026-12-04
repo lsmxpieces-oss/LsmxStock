@@ -310,7 +310,7 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--mute);
     <!-- FOURNISSEURS -->
     <section class="page" id="p-fournisseurs">
       <div class="head"><div><h1>Fournisseurs</h1><p class="sub">Achats, arrivages et marges.</p></div>
-        <button class="btn primary" onclick="toast('📦 Nouvel achat : bientôt disponible')">＋ Nouvel achat</button></div>
+        <button class="btn primary" onclick="LIVE?editLot():toast('📦 Démo')">＋ Nouvel achat</button></div>
       <div class="grid three" id="suppliers" style="margin-bottom:20px"></div>
       <h2>Achats & arrivages</h2>
       <table class="tbl"><thead><tr><th>Lot</th><th>Statut</th><th>Coût</th><th>Pièces</th><th>Valeur revente</th><th>Date</th></tr></thead><tbody id="sbody"></tbody></table>
@@ -459,7 +459,7 @@ function mapProduct(p){
     yFrom:rg?+rg[1]:year,yTo:rg?+rg[2]:year,cat,sub:meta(p,'lsmx_sous_cat'),ic,st,etat:meta(p,'etat_du_produit')||'—',
     price:parseFloat(p.price||p.regular_price)||0,cost:parseFloat(meta(p,'lsmx_prix_achat'))||0,
     woo:p.status==='publish'&&st!=='vendu',ebay:meta(p,'_ebay_synced')==='yes'&&st==='vente',
-    ref:meta(p,'lsmx_num_serie')||'',marquePiece:meta(p,'lsmx_marque_piece')||'',supplier:'',views:null,
+    ref:meta(p,'lsmx_num_serie')||'',ebayId:meta(p,'_ebay_listing_id')||'',marquePiece:meta(p,'lsmx_marque_piece')||'',supplier:'',views:null,
     inDate:new Date(p.date_created),loc:meta(p,'lsmx_emplacement')||'—',
     img:thumbSrc((p.images[0]||{}).src),imgs:(p.images||[]).map(i=>i.src),link:p.permalink,
     edit:LIVE.admin+'post.php?post='+p.id+'&action=edit',log:Array.isArray(log)?log:null};
@@ -489,6 +489,7 @@ async function loadLive(){
   try{const ds=await hubApi('demandes');REQS.length=0;ds.forEach(d=>{const v=d.values||{};const first=v.field_0e751ae||'';
     addReq({sid:d.id,from:(first+' '+(v.field_c4ca207||'')).trim()||v.email||'Client',first,email:v.email||'',phone:v.phone||'',objet:v.name||'',sub:(v.name||'').replace(/\s*\(bientôt disponible\)/,''),src:'Site',txt:v.message||'',date:new Date(d.created_at.replace(' ','T')),done:d.done||null},true)});
     const f=CONN.find(c=>c.n==='Gmail');f.n='Formulaire du site';f.d='Demandes de pièces (page Contact)';f.ok=1;f.st='Connecté · '+ds.length+' messages';}catch(e){console.warn('demandes',e)}
+  await loadSup();const fz=CONN.find(c=>c.n==='Fournisseurs');fz.ok=1;fz.st=SUPDATA.suppliers.length+' fournisseurs · '+SUPDATA.lots.length+' lots';
   const w=CONN.find(c=>c.n==='WooCommerce');w.ok=1;w.st='Connecté · '+PARTS.length+' produits';
 }
 
@@ -610,7 +611,7 @@ function openPart(id){
     <div class="kv"><div><small>Emplacement</small><b>${p.loc}</b></div><div><small>Rentrée le</small><b>${p.inDate.toLocaleDateString('fr-FR')}</b></div>${p.sub?`<div><small>Sous-catégorie</small><b>${p.sub}</b></div>`:''}${p.supplier?`<div><small>Fournisseur</small><b>${p.supplier}</b></div>`:''}${p.views!=null?`<div><small>Vues annonces</small><b>${p.views}</b></div>`:''}${p.marquePiece?`<div><small>Marque pièce</small><b>${p.marquePiece}</b></div>`:''}</div>
     <div class="sec"><h2>Où elle est en vente</h2>
       <div class="cx" style="margin-bottom:8px"><div class="lg" style="background:var(--woo)">W</div><div><b>lsmx-pieces.com</b><div style="font-size:13px;color:var(--mute)">${p.woo?'En ligne · stock 1':'Pas encore publiée'}</div></div><div class="st"><span class="dot" style="background:${p.woo?'var(--green)':'var(--mute)'}"></span>${p.woo?'Synchro OK':'—'}</div></div>
-      <div class="cx"><div class="lg" style="background:var(--ebay)">e</div><div><b>eBay</b><div style="font-size:13px;color:var(--mute)">${p.ebay?'Annonce active · catégorie 179753':'Non publiée'}</div></div><div class="st"><span class="dot" style="background:${p.ebay?'var(--green)':'var(--mute)'}"></span>${p.ebay?'Synchro OK':'—'}</div></div></div>
+      <div class="cx"><div class="lg" style="background:var(--ebay)">e</div><div><b>eBay</b><div style="font-size:13px;color:var(--mute)">${p.ebay?'Annonce active':p.ebayId?'Annonce retirée':'Non publiée'}${p.ebayId?` · <a href="https://www.ebay.fr/itm/${p.ebayId}" target="_blank" style="color:var(--blue)">voir l'annonce</a>`:''}</div></div><div class="st"><span class="dot" style="background:${p.ebay?'var(--green)':'var(--mute)'}"></span>${p.ebay?'Synchro OK':'—'}</div></div></div>
     <div class="sec"><h2>Historique</h2><div class="tl">
       ${(p.log||[]).slice().reverse().map(l=>`<div>${l.action||''} ${l.detail?'· '+l.detail:''}<small>${l.user||''} · ${(l.date||'').replace('T',' ')}</small></div>`).join('')}
       ${p.log?'':`<div>Rentrée en stock<small>${p.inDate.toLocaleDateString('fr-FR')} · ${p.supplier}</small></div>
@@ -761,12 +762,65 @@ function copyList(i){const r=REQS[i];const t=replyText(r);
 
 /* =================== FOURNISSEURS =================== */
 function renderSup(){
-  if(LIVE&&!$('#supDemo'))$('#suppliers').insertAdjacentHTML('beforebegin','<div id="supDemo" class="alert" style="margin-bottom:16px">🧪 <span><b>Exemple :</b> ce module n\'a pas encore de vraies données. On le construira ensemble (étape 5).</span></div>');
+  if(LIVE)return renderSupLive();
   $('#suppliers').innerHTML=SUPPLIERS.map(s=>{const n=PARTS.filter(p=>p.supplier===s.n);const sold=n.filter(p=>p.st==='vendu'||p.st==='expedier');
-    return `<div class="card" style="cursor:pointer" onclick="toast('Fiche fournisseur : ${s.n.replace(/'/g,"\\'")}')"><div style="display:flex;gap:12px;align-items:center"><div class="thumb">${s.e}</div><div><b>${s.n}</b><div style="font-size:13px;color:var(--mute)">${s.t}</div></div></div>
+    return `<div class="card"><div style="display:flex;gap:12px;align-items:center"><div class="thumb">${s.e}</div><div><b>${s.n}</b><div style="font-size:13px;color:var(--mute)">${s.t}</div></div></div>
     <div style="display:flex;gap:16px;margin-top:14px;font-size:13px;color:var(--mute)"><span><b style="color:var(--txt)">${s.lots}</b> lots</span><span><b style="color:var(--txt)">${n.length}</b> pièces</span><span><b style="color:var(--green)">${eur(sold.reduce((a,p)=>a+p.price-p.cost,0))}</b> marge</span></div></div>`}).join('');
-  $('#sbody').innerHTML=LOTS.map(l=>`<tr class="row" onclick="toast('Détail du lot : bientôt')"><td><div class="cell-main"><div class="thumb">📦</div><div><b>${l.n}</b><small>${l.sup}</small></div></div></td><td><span class="badge ${l.c}">${l.st}</span></td><td>${eur(l.cost)}</td><td>${l.nb}</td><td><b>${eur(l.val)}</b> <small style="color:var(--green)">×${(l.val/l.cost).toFixed(1)}</small></td><td>${l.d<0?'prévu':fmtD(day(l.d))}</td></tr>`).join('');
+  $('#sbody').innerHTML=LOTS.map(l=>`<tr><td><div class="cell-main"><div class="thumb">📦</div><div><b>${l.n}</b><small>${l.sup}</small></div></div></td><td><span class="badge ${l.c}">${l.st}</span></td><td>${eur(l.cost)}</td><td>${l.nb}</td><td><b>${eur(l.val)}</b></td><td>${l.d<0?'prévu':fmtD(day(l.d))}</td></tr>`).join('');
 }
+/* ---- Fournisseurs & lots réels (stockés sur le site) ---- */
+let SUPDATA={suppliers:[],lots:[]},SUPVER=0;
+const LOT_ST=[['commande','Commandé','b-blue'],['arrive','Arrivé · à rentrer','b-orange'],['demontage','En démontage','b-violet'],['rentre','Rentré','b-green']];
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+async function loadSup(){try{const j=await hubApi('store/fournisseurs');SUPDATA=Object.assign({suppliers:[],lots:[]},j.data||{});SUPVER=j.version||0}catch(e){console.warn(e)}}
+async function saveSup(){try{const j=await hubApi('store/fournisseurs',{data:SUPDATA,version:SUPVER});SUPVER=j.version;toast('✅ Enregistré');return true}
+  catch(e){toast('⚠️ '+e.message);await loadSup();renderSup();return false}}
+function lotParts(l){const a=+l.skuFrom,b=+(l.skuTo||l.skuFrom);if(!a)return[];return PARTS.filter(p=>{const s=+p.sku;return s>=a&&s<=b})}
+function lotStats(l){const ps=lotParts(l);const sold=ps.filter(p=>p.st==='vendu');const ca=sold.reduce((s,p)=>s+p.price,0),stock=ps.filter(p=>p.st!=='vendu').reduce((s,p)=>s+p.price,0);
+  return{n:ps.length,sold:sold.length,ca,stock,pct:l.cout?Math.round(ca/l.cout*100):0,profit:ca-(+l.cout||0)}}
+function renderSupLive(){
+  $('#supDemo')&&$('#supDemo').remove();
+  const S=SUPDATA.suppliers,L=SUPDATA.lots;
+  $('#suppliers').innerHTML=(S.length?S.map(s=>{const ls=L.filter(l=>l.sup===s.id);const st=ls.map(lotStats);const cout=ls.reduce((a,l)=>a+(+l.cout||0),0),ca=st.reduce((a,x)=>a+x.ca,0);
+    return `<div class="card" style="cursor:pointer" onclick="editSup('${s.id}')"><div style="display:flex;gap:12px;align-items:center"><div class="thumb">${s.emoji||'🚚'}</div><div><b>${s.nom}</b><div style="font-size:13px;color:var(--mute)">${s.type||''}</div></div></div>
+    <div style="display:flex;gap:14px;margin-top:14px;font-size:13px;color:var(--mute);flex-wrap:wrap"><span><b style="color:var(--txt)">${ls.length}</b> lot${ls.length>1?'s':''}</span><span>acheté <b style="color:var(--txt)">${eur(cout)}</b></span><span>vendu <b style="color:var(--green)">${eur(ca)}</b></span></div></div>`}).join(''):'')+
+    `<div class="card" style="cursor:pointer;display:grid;place-items:center;border-style:dashed;min-height:110px" onclick="editSup()"><b style="color:var(--mute)">＋ Ajouter un fournisseur</b></div>`;
+  $('#sbody').innerHTML=L.length?L.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(l=>{const s=S.find(x=>x.id===l.sup);const st=LOT_ST.find(x=>x[0]===l.statut)||LOT_ST[3];const x=lotStats(l);
+    return `<tr class="row" onclick="editLot('${l.id}')"><td><div class="cell-main"><div class="thumb">📦</div><div><b>${l.nom}</b><small>${s?s.nom:'—'}${l.skuFrom?` · UGS ${l.skuFrom}${l.skuTo?'→'+l.skuTo:''}`:''}</small></div></div></td>
+    <td><span class="badge ${st[2]}">${st[1]}</span></td><td>${eur(+l.cout||0)}</td><td>${x.n||l.nb||'—'}${x.n?` <small style="color:var(--mute)">(${x.sold} vendues)</small>`:''}</td>
+    <td>${x.n?`<b style="color:${x.profit>=0?'var(--green)':'var(--txt)'}">${eur(x.ca)}</b> <small style="color:var(--mute)">${x.pct}% du coût</small><div style="height:6px;background:var(--panel2);border-radius:4px;margin-top:5px;width:120px"><div style="height:100%;width:${Math.min(100,x.pct)}%;background:${x.pct>=100?'var(--green)':'var(--grad)'};border-radius:4px"></div></div>`:'<small style="color:var(--mute)">lie des UGS pour suivre</small>'}</td>
+    <td>${l.date?new Date(l.date).toLocaleDateString('fr-FR'):'—'}</td></tr>`}).join(''):`<tr><td colspan="6" class="empty">Aucun lot pour l'instant : clique sur « ＋ Nouvel achat »</td></tr>`;
+}
+const inp=(id,label,val,type='text',extra='')=>`<label style="display:block"><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">${label}</small><input id="${id}" type="${type}" value="${(val??'').toString().replace(/"/g,'&quot;')}" ${extra} style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;outline:none"></label>`;
+function editSup(id){const s=SUPDATA.suppliers.find(x=>x.id===id)||{};
+  $('#drawer').innerHTML=`<div class="dr-head"><div class="thumb" style="width:52px;height:52px;font-size:26px">${s.emoji||'🚚'}</div><div><h1 style="font-size:30px">${id?s.nom:'Nouveau fournisseur'}</h1></div><button class="x" onclick="closeDrawer()">×</button></div>
+  <div class="dr-body">${inp('fNom','Nom',s.nom)}${inp('fType','Type (casse, concession, particulier…)',s.type)}${inp('fEmoji','Emoji',s.emoji||'🚚')}${inp('fTel','Téléphone',s.tel)}${inp('fMail','E-mail',s.mail)}
+  <label><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">Notes</small><textarea id="fNote" style="width:100%;height:80px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;outline:none">${s.note||''}</textarea></label>
+  <div class="actions"><button class="btn primary" onclick="saveSupForm('${id||''}')">💾 Enregistrer</button>${id?`<button class="btn" onclick="delSup('${id}')">🗑️ Supprimer</button>`:''}</div></div>`;openDrawer()}
+async function saveSupForm(id){const nom=$('#fNom').value.trim();if(!nom)return toast('Donne un nom au fournisseur');
+  const o={id:id||uid(),nom,type:$('#fType').value.trim(),emoji:$('#fEmoji').value.trim()||'🚚',tel:$('#fTel').value.trim(),mail:$('#fMail').value.trim(),note:$('#fNote').value.trim()};
+  const i=SUPDATA.suppliers.findIndex(x=>x.id===o.id);i>=0?SUPDATA.suppliers[i]=o:SUPDATA.suppliers.push(o);if(await saveSup()){closeDrawer();renderSup()}}
+async function delSup(id){if(SUPDATA.lots.some(l=>l.sup===id))return toast('Ce fournisseur a des lots : supprime-les d\'abord');SUPDATA.suppliers=SUPDATA.suppliers.filter(x=>x.id!==id);if(await saveSup()){closeDrawer();renderSup()}}
+function editLot(id){const l=SUPDATA.lots.find(x=>x.id===id)||{statut:'rentre',date:new Date().toISOString().slice(0,10)};const x=id?lotStats(l):null;
+  if(!SUPDATA.suppliers.length){toast('Ajoute d\'abord un fournisseur');return editSup()}
+  $('#drawer').innerHTML=`<div class="dr-head"><div class="thumb" style="width:52px;height:52px;font-size:26px">📦</div><div><h1 style="font-size:30px">${id?l.nom:'Nouvel achat'}</h1></div><button class="x" onclick="closeDrawer()">×</button></div>
+  <div class="dr-body">
+   ${x&&x.n?`<div class="margin"><div><small>Coût du lot</small><b>${eur(+l.cout||0)}</b></div><div><small>Déjà vendu</small><b style="color:var(--green)">${eur(x.ca)}</b></div><div><small>Reste en stock</small><b>${eur(x.stock)}</b></div></div>
+   <div style="color:var(--mute);font-size:14px">${x.n} pièces liées · ${x.sold} vendues · ${x.profit>=0?`<b style="color:var(--green)">lot rentabilisé, +${eur(x.profit)}</b>`:`encore ${eur(-x.profit)} à vendre pour rentabiliser`}</div>`:''}
+   ${inp('lNom','Nom du lot',l.nom,'text','placeholder="ex : KX450F 2020 accidentée"')}
+   <label><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">Fournisseur</small><select id="lSup" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px">${SUPDATA.suppliers.map(s=>`<option value="${s.id}" ${s.id===l.sup?'selected':''}>${s.nom}</option>`).join('')}</select></label>
+   <label><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">Statut</small><select id="lSt" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px">${LOT_ST.map(s=>`<option value="${s[0]}" ${s[0]===l.statut?'selected':''}>${s[1]}</option>`).join('')}</select></label>
+   <div class="kv" style="grid-template-columns:1fr 1fr">${inp('lCout','Prix payé (€)',l.cout,'number','min="0" step="1"')}${inp('lDate','Date d\'achat',l.date,'date')}</div>
+   <div class="kv" style="grid-template-columns:1fr 1fr">${inp('lFrom','1re UGS du lot',l.skuFrom,'number','placeholder="ex : 2601100"')}${inp('lTo','Dernière UGS',l.skuTo,'number','placeholder="ex : 2601140"')}</div>
+   <div style="font-size:13px;color:var(--mute);margin-top:-8px">Les pièces dont l'UGS est entre ces deux numéros sont rattachées au lot : le Hub calcule tout seul ce qui est vendu et ce qu'il reste.</div>
+   <label><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">Notes</small><textarea id="lNote" style="width:100%;height:70px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;outline:none">${l.note||''}</textarea></label>
+   <div class="actions"><button class="btn primary" onclick="saveLotForm('${id||''}')">💾 Enregistrer</button>${id?`<button class="btn" onclick="delLot('${id}')">🗑️ Supprimer</button>`:''}</div>
+   ${x&&x.n?`<div class="sec"><h2>Pièces du lot</h2><div style="display:flex;flex-direction:column;gap:8px">${lotParts(l).slice(0,40).map(partRow).join('')}</div></div>`:''}
+  </div>`;openDrawer()}
+async function saveLotForm(id){const nom=$('#lNom').value.trim();if(!nom)return toast('Donne un nom au lot');
+  const o={id:id||uid(),nom,sup:$('#lSup').value,statut:$('#lSt').value,cout:+$('#lCout').value||0,date:$('#lDate').value,skuFrom:$('#lFrom').value.trim(),skuTo:$('#lTo').value.trim(),note:$('#lNote').value.trim(),by:PROFILE||''};
+  const i=SUPDATA.lots.findIndex(x=>x.id===o.id);i>=0?SUPDATA.lots[i]=o:SUPDATA.lots.push(o);if(await saveSup()){closeDrawer();renderSup()}}
+async function delLot(id){SUPDATA.lots=SUPDATA.lots.filter(x=>x.id!==id);if(await saveSup()){closeDrawer();renderSup()}}
 
 /* =================== STATS =================== */
 function renderStats(){
