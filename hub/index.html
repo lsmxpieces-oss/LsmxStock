@@ -552,7 +552,7 @@ function switchProfile(){try{sessionStorage.removeItem('lsmx_profile')}catch(e){
 const EU=['FR','BE','DE','IT','ES','PT','NL','LU','IE','AT','FI','SE','DK','PL','CZ','SK','SI','HR','HU','RO','BG','GR','CY','MT','LV','LT','EE'];
 const r2=x=>Math.round((x+Number.EPSILON)*100)/100;
 const eur2=x=>x==null||isNaN(x)?'—':x.toLocaleString('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:2});
-let FIN={rows:[],loaded:false,err:null},ENVOIS={data:{},version:0},CREG={data:{grille:{},coutDefaut:9},version:0};
+let FIN={rows:[],extra:[],loaded:false,err:null},ENVOIS={data:{},version:0},CREG={data:{grille:{},coutDefaut:9},version:0};
 let finPer='mois',finCh='all',finFrom='',finTo='';
 async function loadStore(k,def){try{const j=await hubApi('store/'+k);return{data:j.data||def,version:j.version||0}}catch(e){return{data:def,version:0}}}
 async function saveStore(k,obj){const j=await hubApi('store/'+k,{data:obj.data,version:obj.version});obj.version=j.version}
@@ -561,7 +561,8 @@ async function loadFin(){
   const F='id,number,status,date_created,date_paid,total,total_tax,shipping_total,shipping_tax,discount_total,payment_method,payment_method_title,billing,shipping,line_items,shipping_lines,fee_lines,refunds,meta_data,currency';
   let wo=[];for(let p=1;p<=30;p++){const x=await wc(`orders?per_page=100&page=${p}&status=completed,refunded,processing,on-hold&_fields=${F}`);wo=wo.concat(x.j);if(p>=x.pages)break}
   const eb=await hubApi('ebay-orders');
-  [ENVOIS,CREG]=await Promise.all([loadStore('envois',{}),loadStore('chiffres_reglages',{grille:{},coutDefaut:9})]);
+  let EBF;[ENVOIS,CREG,EBF]=await Promise.all([loadStore('envois',{}),loadStore('chiffres_reglages',{grille:{},coutDefaut:9}),loadStore('ebay_frais',{items:[]})]);
+  FIN.extra=((EBF.data||{}).items||[]).map(x=>({date:new Date(x.d),type:x.t,amount:+x.a,desc:x.desc||''}));FIN.extraMeta=EBF.data||{};
   const byId={},bySku={};PARTS.forEach(p=>{byId[p.id]=p;bySku[String(p.sku)]=p});
   const rows=[];
   wo.forEach(o=>{
@@ -617,21 +618,24 @@ function finRange(){const now=new Date();let a,b=new Date(now.getFullYear(),now.
   else a=new Date(2000,0,1);
   return[a,b]}
 function finRows(ch){const[a,b]=finRange();return FIN.rows.filter(r=>r.date>=a&&r.date<b&&(ch==='all'||r.ch===ch))}
-function finSum(rows){const s=k=>r2(rows.reduce((a,r)=>a+(r[k]||0),0));
-  return{n:rows.length,enc:s('enc'),pieces:s('pieces'),ship:s('ship'),remb:s('remb'),fee:s('fee'),net:s('net'),envoi:s('envoi'),achat:s('achat'),marge:s('marge'),tva:s('tva'),margeApres:s('margeApres'),
-    envoiManq:rows.filter(r=>r.envoi==null).length,achatMoy:rows.reduce((a,r)=>a+(r.achatMoyenne||0),0),envoiEst:rows.filter(r=>r.envoiSrc==='grille (estimé)').length,achatManq:rows.filter(r=>r.achatManquant).length,feeManq:rows.filter(r=>r.fee==null).length,ecarts:rows.filter(r=>r.ecart!=null).length,wooTax:s('wooTax')}}
-function finBlock(t,rows,col){const S=finSum(rows);const pct=(x)=>S.enc?(Math.round(x/S.enc*1000)/10).toLocaleString('fr-FR')+' %':'';const inc=S.envoiManq||S.achatManq||S.feeManq;
+function finSum(rows,ch){const s=k=>r2(rows.reduce((a,r)=>a+(r[k]||0),0));
+  let extra=0;const ex={};if(ch==='all'||ch==='ebay'){const[a,b]=finRange();FIN.extra.forEach(x=>{if(x.date>=a&&x.date<b){extra+=x.amount;ex[x.type]=(ex[x.type]||0)+x.amount}})}extra=r2(extra);
+  const o={extra,extraDetail:ex,n:rows.length,enc:s('enc'),pieces:s('pieces'),ship:s('ship'),remb:s('remb'),fee:s('fee'),net:s('net'),envoi:s('envoi'),achat:s('achat'),marge:s('marge'),tva:s('tva'),margeApres:s('margeApres'),
+    envoiManq:rows.filter(r=>r.envoi==null).length,achatMoy:rows.reduce((a,r)=>a+(r.achatMoyenne||0),0),envoiEst:rows.filter(r=>r.envoiSrc==='grille (estimé)').length,achatManq:rows.filter(r=>r.achatManquant).length,feeManq:rows.filter(r=>r.fee==null).length,ecarts:rows.filter(r=>r.ecart!=null).length,wooTax:s('wooTax')};
+  o.marge=r2(o.marge-extra);o.margeApres=r2(o.margeApres-extra);o.netApres=r2(o.net-extra);return o}
+function finBlock(t,rows,col,ch){const S=finSum(rows,ch);const pct=(x)=>S.enc?(Math.round(x/S.enc*1000)/10).toLocaleString('fr-FR')+' %':'';const inc=S.envoiManq||S.achatManq||S.feeManq;
   const line=(l,v,sub,cls='',neg)=>`<div style="display:flex;padding:7px 0;border-bottom:1px dashed var(--line);gap:10px"><span>${l}${sub?`<small style="display:block;color:var(--mute);font-size:12px">${sub}</small>`:''}</span><b class="${cls}" style="margin-left:auto;white-space:nowrap">${neg&&v?'− ':''}${eur2(v)}</b></div>`;
   return `<div class="card" style="border-top:3px solid ${col}"><h2>${t} <span style="color:var(--mute);font-weight:500;text-transform:none;letter-spacing:0">· ${S.n} ventes</span></h2>
    ${line('Encaissé (payé par les clients)',S.enc,'pièces + livraison, TTC')}
    ${line('dont pièces',S.pieces)}${line('dont livraison facturée au client',S.ship,pct(S.ship)+' du CA')}
    ${line('Remboursé aux clients',S.remb,'',S.remb?'':'',true)}
    ${line('Frais '+(t==='eBay'?'eBay':t==='Site'?'Stripe / PayPal':'plateformes'),S.fee,pct(S.fee)+' du CA'+(S.feeManq?` · ⚠️ ${S.feeManq} inconnus`:''),'',true)}
-   ${line('= Net reçu',S.net,'ce qui arrive sur le compte','')}
+   ${line('= Net reçu sur les ventes',S.net,'','')}
+   ${ch!=='site'?line('Autres frais eBay',S.extra,Object.entries(S.extraDetail).map(([k,v])=>k+' '+eur2(r2(v))).join(' · ')||(FIN.extraMeta&&FIN.extraMeta.until?'aucun sur la période':'⚠️ pas encore importés'),'',true):''}
    ${line('Coût réel des envois',S.envoiManq===S.n&&S.n?null:S.envoi,S.envoiManq?`⚠️ ${S.envoiManq} envoi${S.envoiManq>1?'s':''} sans coût renseigné`:S.envoiEst?`dont ${S.envoiEst} estimés (grille)`:'tous renseignés','',true)}
    ${line('Livraison : facturée − coût réel',S.envoiManq?null:r2(S.ship-S.envoi),S.envoiManq?'calculable quand tous les coûts d\'envoi seront renseignés':'',S.ship-S.envoi>=0?'up':'')}
    ${line('Prix d\'achat des pièces vendues',S.achat,S.achatManq?`⚠️ ${S.achatManq} vente${S.achatManq>1?'s':''} avec prix d'achat manquant`:S.achatMoy?`dont ${S.achatMoy} pièce${S.achatMoy>1?'s':''} sans prix sur la fiche, comptée${S.achatMoy>1?'s':''} au prix moyen (${eur2(+CREG.data.coutDefaut)})`:'prix des fiches','',true)}
-   <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>${inc?'Marge provisoire':'Marge'}</b><small style="display:block;color:var(--mute);font-size:12px">net reçu − envois − achats${inc?' · données manquantes : sera plus basse':''}</small></span><b style="margin-left:auto;color:var(--green);font-size:20px">${eur2(S.marge)}</b></div>
+   <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>${inc?'Marge provisoire':'Marge'}</b><small style="display:block;color:var(--mute);font-size:12px">net reçu − ${ch!=='site'?'autres frais eBay − ':''}envois − achats${inc?' · données manquantes : sera plus basse':''}</small></span><b style="margin-left:auto;color:var(--green);font-size:20px">${eur2(S.marge)}</b></div>
    ${line('TVA sur la marge (estimation)',S.tva,'20/120 de (vente TTC − prix d\'achat), hors pays hors UE','',true)}
    <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>${inc?'Marge après TVA (provisoire)':'Marge après TVA'}</b></span><b style="margin-left:auto;color:var(--green);font-size:22px">${eur2(S.margeApres)}</b></div>
    ${S.envoiManq||S.achatManq||S.feeManq?`<div class="alert" style="margin:8px 0 0">⚠️ <span>Marge <b>incomplète</b> : il manque des données (voir le détail). Les montants manquants ne sont pas devinés.</span></div>`:''}
@@ -647,15 +651,16 @@ function renderFin(){
   const all=finRows('all'),site=finRows('site'),eb=finRows('ebay');
   // mois
   const months={};FIN.rows.forEach(r=>{const k=r.date.getFullYear()+'-'+String(r.date.getMonth()+1).padStart(2,'0');(months[k]=months[k]||{site:0,ebay:0,marge:0,mc:true});months[k][r.ch]+=r.enc-r.remb;months[k].marge+=r.marge||0;if(!r.complete)months[k].mc=false});
+  FIN.extra.forEach(x=>{const k=x.date.getFullYear()+'-'+String(x.date.getMonth()+1).padStart(2,'0');if(months[k])months[k].marge-=x.amount});
   const mk=Object.keys(months).sort().slice(-12);const mx=Math.max(1,...mk.map(k=>months[k].site+months[k].ebay));
   const chart=`<div class="card" style="margin-top:16px"><h2>Ventes encaissées par mois (net des remboursements)</h2><div class="bars" style="height:200px">${mk.map(k=>{const m=months[k];return `<div class="b" title="${k} · site ${eur2(m.site)} · eBay ${eur2(m.ebay)} · marge ${eur2(m.marge)}${m.mc?'':' (incomplète)'}"><div style="font-size:11px;color:var(--green)">${Math.round(m.marge)}€</div><div class="stk" style="height:${(m.site+m.ebay)/mx*100}%">${m.ebay?`<div class="col e" style="flex:${m.ebay}"></div>`:''}${m.site?`<div class="col" style="flex:${m.site}"></div>`:''}</div><span>${k.slice(5)}/${k.slice(2,4)}</span></div>`}).join('')}</div>
     <div style="display:flex;gap:16px;font-size:12px;color:var(--mute);margin-top:8px"><span><span class="dot" style="background:var(--orange)"></span>Site</span><span><span class="dot" style="background:var(--ebay)"></span>eBay</span><span style="color:var(--green)">€ en vert = marge du mois</span></div></div>`;
-  const S=finSum(all);
-  const kp=[['Encaissé',S.enc],['Net reçu',S.net],['Marge',S.marge],['Marge après TVA',S.margeApres]];
+  const S=finSum(all,'all');
+  const kp=[['Encaissé',S.enc],['Net reçu',S.netApres],['Marge',S.marge],['Marge après TVA',S.margeApres]];
   const list=finCh==='all'?all:finCh==='site'?site:eb;
   const src=s=>s==='manquant'?'<span style="color:var(--pink)">manquant</span>':s==='grille (estimé)'?'<span style="color:var(--amber)">estimé</span>':`<span style="color:var(--green)">${s}</span>`;
   box.innerHTML=`<div class="grid kpis">${kp.map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="font-size:34px">${eur2(v)}</div><div class="d">${S.n} ventes · site ${site.length} · eBay ${eb.length}</div></div>`).join('')}</div>
-   <div class="grid three">${finBlock('Total',all,'var(--violet)')}${finBlock('Site',site,'var(--orange)')}${finBlock('eBay',eb,'var(--ebay)')}</div>
+   <div class="grid three">${finBlock('Total',all,'var(--violet)','all')}${finBlock('Site',site,'var(--orange)','site')}${finBlock('eBay',eb,'var(--ebay)','ebay')}</div>
    ${chart}
    <div class="card" style="margin-top:16px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Détail vente par vente</h2>
      <div class="tabs" style="margin:0 0 0 auto">${[['all','Tout'],['site','Site'],['ebay','eBay']].map(([k,l])=>`<button class="tab ${finCh===k?'on':''}" onclick="finCh='${k}';renderFin()">${l}</button>`).join('')}</div>
