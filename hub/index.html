@@ -618,7 +618,7 @@ function finRows(ch){const[a,b]=finRange();return FIN.rows.filter(r=>r.date>=a&&
 function finSum(rows){const s=k=>r2(rows.reduce((a,r)=>a+(r[k]||0),0));
   return{n:rows.length,enc:s('enc'),pieces:s('pieces'),ship:s('ship'),remb:s('remb'),fee:s('fee'),net:s('net'),envoi:s('envoi'),achat:s('achat'),marge:s('marge'),tva:s('tva'),margeApres:s('margeApres'),
     envoiManq:rows.filter(r=>r.envoi==null).length,envoiEst:rows.filter(r=>r.envoiSrc==='grille (estimé)').length,achatManq:rows.filter(r=>r.achatManquant).length,feeManq:rows.filter(r=>r.fee==null).length,ecarts:rows.filter(r=>r.ecart!=null).length,wooTax:s('wooTax')}}
-function finBlock(t,rows,col){const S=finSum(rows);const pct=(x)=>S.enc?Math.round(x/S.enc*1000)/10+' %':'';
+function finBlock(t,rows,col){const S=finSum(rows);const pct=(x)=>S.enc?(Math.round(x/S.enc*1000)/10).toLocaleString('fr-FR')+' %':'';const inc=S.envoiManq||S.achatManq||S.feeManq;
   const line=(l,v,sub,cls='',neg)=>`<div style="display:flex;padding:7px 0;border-bottom:1px dashed var(--line);gap:10px"><span>${l}${sub?`<small style="display:block;color:var(--mute);font-size:12px">${sub}</small>`:''}</span><b class="${cls}" style="margin-left:auto;white-space:nowrap">${neg&&v?'− ':''}${eur2(v)}</b></div>`;
   return `<div class="card" style="border-top:3px solid ${col}"><h2>${t} <span style="color:var(--mute);font-weight:500;text-transform:none;letter-spacing:0">· ${S.n} ventes</span></h2>
    ${line('Encaissé (payé par les clients)',S.enc,'pièces + livraison, TTC')}
@@ -626,12 +626,12 @@ function finBlock(t,rows,col){const S=finSum(rows);const pct=(x)=>S.enc?Math.rou
    ${line('Remboursé aux clients',S.remb,'',S.remb?'':'',true)}
    ${line('Frais '+(t==='eBay'?'eBay':t==='Site'?'Stripe / PayPal':'plateformes'),S.fee,pct(S.fee)+' du CA'+(S.feeManq?` · ⚠️ ${S.feeManq} inconnus`:''),'',true)}
    ${line('= Net reçu',S.net,'ce qui arrive sur le compte','')}
-   ${line('Coût réel des envois',S.envoi,S.envoiManq?`⚠️ ${S.envoiManq} envoi${S.envoiManq>1?'s':''} sans coût renseigné`:S.envoiEst?`dont ${S.envoiEst} estimés (grille)`:'tous renseignés','',true)}
-   ${line('Livraison : facturée − coût réel',r2(S.ship-S.envoi),S.envoiManq?'incomplet tant que des coûts manquent':'',S.ship-S.envoi>=0?'up':'')}
+   ${line('Coût réel des envois',S.envoiManq===S.n&&S.n?null:S.envoi,S.envoiManq?`⚠️ ${S.envoiManq} envoi${S.envoiManq>1?'s':''} sans coût renseigné`:S.envoiEst?`dont ${S.envoiEst} estimés (grille)`:'tous renseignés','',true)}
+   ${line('Livraison : facturée − coût réel',S.envoiManq?null:r2(S.ship-S.envoi),S.envoiManq?'calculable quand tous les coûts d\'envoi seront renseignés':'',S.ship-S.envoi>=0?'up':'')}
    ${line('Prix d\'achat des pièces vendues',S.achat,S.achatManq?`⚠️ ${S.achatManq} vente${S.achatManq>1?'s':''} avec prix d'achat manquant`:'','',true)}
-   <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>Marge</b><small style="display:block;color:var(--mute);font-size:12px">net reçu − envois − achats</small></span><b style="margin-left:auto;color:var(--green);font-size:20px">${eur2(S.marge)}</b></div>
+   <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>${inc?'Marge provisoire':'Marge'}</b><small style="display:block;color:var(--mute);font-size:12px">net reçu − envois − achats${inc?' · données manquantes : sera plus basse':''}</small></span><b style="margin-left:auto;color:var(--green);font-size:20px">${eur2(S.marge)}</b></div>
    ${line('TVA sur la marge (estimation)',S.tva,'20/120 de (vente TTC − prix d\'achat), hors pays hors UE','',true)}
-   <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>Marge après TVA</b></span><b style="margin-left:auto;color:var(--green);font-size:22px">${eur2(S.margeApres)}</b></div>
+   <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>${inc?'Marge après TVA (provisoire)':'Marge après TVA'}</b></span><b style="margin-left:auto;color:var(--green);font-size:22px">${eur2(S.margeApres)}</b></div>
    ${S.envoiManq||S.achatManq||S.feeManq?`<div class="alert" style="margin:8px 0 0">⚠️ <span>Marge <b>incomplète</b> : il manque des données (voir le détail). Les montants manquants ne sont pas devinés.</span></div>`:''}
    ${S.ecarts?`<div class="alert red" style="margin:8px 0 0">🔎 <span>${S.ecarts} commande${S.ecarts>1?'s':''} où le net annoncé par la plateforme ne correspond pas au calcul : à vérifier (colonne « Écart »).</span></div>`:''}
   </div>`}
@@ -689,7 +689,7 @@ function counts(){return{commandes:ORDERS.filter(o=>o.st==='payee'||o.st==='pret
 function renderNav(cur){
   const c=counts();
   $('#nav').innerHTML=PAGES.map(([k,ic,l])=>`<button class="${k===cur?'on':''}" onclick="go('${k}')"><span class="ic">${ic}</span>${l}${c[k]?`<span class="cnt">${c[k]}</span>`:''}</button>`).join('');
-  $('#bottom').innerHTML=PAGES.filter(p=>p[0]!=='connexions'&&p[0]!=='stats').map(([k,ic,l])=>`<button class="${k===cur?'on':''}" onclick="go('${k}')"><span class="ic">${ic}</span>${l}</button>`).join('')+`<button class="${['stats','connexions'].includes(cur)?'on':''}" onclick="go('stats')"><span class="ic">📊</span>Stats</button>`;
+  $('#bottom').innerHTML=PAGES.filter(p=>!['connexions','stats','fournisseurs'].includes(p[0])).map(([k,ic,l])=>`<button class="${k===cur?'on':''}" onclick="go('${k}')"><span class="ic">${ic}</span>${l}</button>`).join('')+`<button class="${['stats','connexions'].includes(cur)?'on':''}" onclick="go('stats')"><span class="ic">📊</span>Stats</button>`;
   $('#bellN').textContent=c.messages;
 }
 function go(k){
