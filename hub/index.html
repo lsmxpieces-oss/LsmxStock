@@ -401,7 +401,7 @@ for(let i=0;i<180;i++){
 }
 const CLIENTS=['Thomas L.','Julien M.','Kevin D.','moto-team-56','Lucas B.','Romain P.','mx_dav','Anthony R.','Maxime G.','enduro_lolo','Nicolas F.','Hugo T.'];
 const CITIES=['Rouen','Caen','Lyon','Bordeaux','Lille','Nantes','Bruxelles','Toulouse','Le Havre','Rennes'];
-const OSTAT=[{k:'payee',l:'Payée · à préparer',c:'b-pink'},{k:'prete',l:'Colis prêt',c:'b-orange'},{k:'expediee',l:'Expédiée',c:'b-blue'},{k:'livree',l:'Livrée',c:'b-green'},{k:'litige',l:'Retour / litige',c:'b-violet'}];
+const OSTAT=[{k:'payee',l:'Payée · à préparer',c:'b-pink'},{k:'prete',l:'Étiquette faite · à déposer',c:'b-orange'},{k:'expediee',l:'Expédiée',c:'b-blue'},{k:'livree',l:'Livrée',c:'b-green'},{k:'litige',l:'Retour / litige',c:'b-violet'}];
 const ORDERS=[];
 for(let i=0;i<46;i++){
   const src=rnd()<.58?'woo':'ebay';const n=1+Math.floor(rnd()*2.3);
@@ -468,9 +468,22 @@ function mapOrder(o){
   const map={processing:'payee','on-hold':'payee',pending:'payee',completed:'expediee',refunded:'litige',cancelled:'litige',failed:'litige'};
   const items=o.line_items.map(li=>PARTS.find(p=>p.id===li.product_id)||{id:0,name:li.name,ic:'📦',brand:'',model:'',sku:li.sku||'',price:+li.total,cost:0,loc:'—',etat:''});
   const b=o.billing||{},s=o.shipping||{};
+  const om=k=>{const m=(o.meta_data||[]).find(m=>m.key===k);return m?m.value:''};
+  let track='',carrier='',trackUrl='',relay='',delivered=false,lastEvt='';
+  const sd=om('_shipment_datas');try{const a=typeof sd==='string'?JSON.parse(sd):sd;const sk=(a||[]).flatMap(x=>(x._parcels||[]).map(p=>p._skybill_number)).filter(Boolean);if(sk.length){track=sk.join(', ');carrier='Chronopost';trackUrl='https://www.chronopost.fr/tracking-no-cms/suivi-page?listeNumerosLT='+sk[0]}}catch(e){}
+  const lp=om('lpc_outward_parcel_number');if(lp){track=lp;carrier='Colissimo';trackUrl='https://www.laposte.fr/outils/suivre-vos-envois?code='+lp;delivered=om('_lpc_is_delivered')=='1';lastEvt=om('_lpc_last_event_date')}
+  const rl=om('_shipping_method_chronorelais');try{const r=typeof rl==='string'?JSON.parse(rl):rl;if(r&&r.name)relay=r.name+' · '+r.city}catch(e){}
+  const method=(o.shipping_lines[0]||{}).method_id||'';if(!carrier)carrier=/chrono/.test(method)?'Chronopost':/lpc|colissimo/.test(method)?'Colissimo':'';
   return{id:'#'+o.number,oid:o.id,src:'woo',client:((b.first_name||'')+' '+(b.last_name||'').slice(0,1)+'.').trim(),city:s.city||b.city||'',items,tot:+o.total,
-    ship:(o.shipping_lines[0]||{}).method_title||'—',st:map[o.status]||'payee',wstatus:o.status,date:new Date(o.date_created),track:'',
+    ship:(o.shipping_lines[0]||{}).method_title||'—',st:o.status==='processing'&&track?'prete':o.status==='completed'&&delivered?'livree':map[o.status]||'payee',wstatus:o.status,date:new Date(o.date_created),track,trackUrl,carrier,relay,delivered,
     pay:o.payment_method_title,edit:LIVE.admin+'post.php?post='+o.id+'&action=edit'};
+}
+function mapEbayOrder(o){
+  const items=(o.items||[]).map(li=>PARTS.find(p=>String(p.sku)===String(li.sku))||{id:0,name:li.title,ic:'📦',brand:'',model:'',sku:li.sku||'',price:+li.price||0,cost:0,loc:'—',etat:''});
+  if(!items.length)items.push({id:0,name:'Commande eBay',ic:'📦',sku:'',price:+o.total||0,cost:0,loc:'—',etat:''});
+  const st=o.cancel&&o.cancel!=='NONE_REQUESTED'?'litige':o.fulfillment==='FULFILLED'?'expediee':'payee';
+  return{id:'eBay '+o.id,oid:o.id,src:'ebay',client:o.name||o.buyer||'Acheteur eBay',city:o.city||'',items,tot:+o.total||0,ship:o.service||'eBay',st,date:new Date(o.date),
+    track:o.track||'',trackUrl:'',carrier:o.carrier||'',relay:'',delivered:false,pay:'eBay',edit:'https://www.ebay.fr/sh/ord/details?orderid='+encodeURIComponent(o.id),buyer:o.buyer||''};
 }
 async function wc(path){
   const r=await fetch(LIVE.root+'wc/v3/'+path,{headers:{'X-WP-Nonce':LIVE.nonce},credentials:'same-origin'});
@@ -486,6 +499,8 @@ async function loadLive(){
   PARTS.length=0;all.forEach(p=>PARTS.push(mapProduct(p)));
   const os=await Promise.all([1,2].map(p=>wc('orders?per_page=100&page='+p).catch(()=>({j:[]}))));
   ORDERS.length=0;os.forEach(x=>x.j.forEach(o=>ORDERS.push(mapOrder(o))));
+  try{const eb=await hubApi('ebay-orders');(eb.orders||[]).forEach(o=>ORDERS.push(mapEbayOrder(o)));ORDERS.sort((a,b)=>b.date-a.date);
+    const ce=CONN.find(c=>c.n==='eBay');if(eb.updated){ce.ok=1;ce.st='Connecté · '+(eb.orders||[]).length+' commandes (maj '+new Date(eb.updated).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+')'}}catch(e){console.warn('ebay',e)}
   try{const ds=await hubApi('demandes');REQS.length=0;ds.forEach(d=>{const v=d.values||{};const first=v.field_0e751ae||'';
     addReq({sid:d.id,from:(first+' '+(v.field_c4ca207||'')).trim()||v.email||'Client',first,email:v.email||'',phone:v.phone||'',objet:v.name||'',sub:(v.name||'').replace(/\s*\(bientôt disponible\)/,''),src:'Site',txt:v.message||'',date:new Date(d.created_at.replace(' ','T')),done:d.done||null},true)});
     const f=CONN.find(c=>c.n==='Gmail');f.n='Formulaire du site';f.d='Demandes de pièces (page Contact)';f.ok=1;f.st='Connecté · '+ds.length+' messages';}catch(e){console.warn('demandes',e)}
@@ -633,7 +648,7 @@ function renderOrders(){
   const f=tabs.find(t=>t.k===oTab).f;
   $('#obody').innerHTML=ORDERS.filter(f).map((o,i)=>{const s=OSTAT.find(x=>x.k===o.st);
     return `<tr class="row" onclick="openOrder('${o.id}')"><td><div class="cell-main">${th(o.items[0])}<div><b>${o.id}</b><small>${o.client} · ${o.items.length} pièce${o.items.length>1?'s':''}</small></div></div></td>
-    <td><span class="badge ${s.c}">${s.l}</span></td><td><b>${eur(o.tot)}</b></td><td><span class="ch ${o.src}">${o.src==='woo'?'SITE':'eBay'}</span></td><td>${o.ship}</td><td>${fmtD(o.date)}</td></tr>`}).join('')||`<tr><td colspan="6" class="empty">Rien à traiter 🎉</td></tr>`;
+    <td><span class="badge ${s.c}">${s.l}</span></td><td><b>${eur(o.tot)}</b></td><td><span class="ch ${o.src}">${o.src==='woo'?'SITE':'eBay'}</span></td><td>${o.carrier||o.ship}${o.st==='payee'&&LIVE?' <small style="color:var(--pink)">· pas d\'étiquette</small>':o.track?' <small style="color:var(--mute)">· '+(o.delivered?'livré':'suivi')+'</small>':''}</td><td>${fmtD(o.date)}</td></tr>`}).join('')||`<tr><td colspan="6" class="empty">Rien à traiter 🎉</td></tr>`;
 }
 function openOrder(id){
   const o=ORDERS.find(x=>x.id===id);const s=OSTAT.find(x=>x.k===o.st);
@@ -641,7 +656,7 @@ function openOrder(id){
   <div class="dr-body">
     <div><span class="badge ${s.c}">${s.l}</span></div>
     <div class="sec" style="border:0;padding:0"><h2>Pièces</h2>${o.items.map(p=>`<div class="cx" style="margin-bottom:8px;cursor:pointer" onclick="openPart(${p.id})">${th(p)}<div><b>${p.name}</b><div style="font-size:13px;color:var(--mute)">${p.brand} ${p.model} · <span class="mono">${p.sku}</span> · ${p.loc}</div></div><div class="st"><b>${eur(p.price)}</b></div></div>`).join('')}</div>
-    <div class="kv"><div><small>Total payé</small><b>${eur(o.tot)}</b></div><div><small>Transport</small><b>${o.ship}</b></div><div><small>Suivi</small><b class="mono">${o.track||'—'}</b></div><div><small>Paiement</small><b>${o.pay||(o.src==='woo'?'Stripe':'eBay Managed Payments')}</b></div></div>
+    <div class="kv"><div><small>Total payé</small><b>${eur(o.tot)}</b></div><div><small>Transport</small><b>${o.ship}</b></div><div><small>Suivi ${o.carrier||''}</small><b class="mono">${o.trackUrl?`<a href="${o.trackUrl}" target="_blank" style="color:var(--blue)">${o.track}</a>`:o.track||'—'}</b></div>${o.relay?`<div><small>Point relais</small><b>${o.relay}</b></div>`:''}<div><small>Paiement</small><b>${o.pay||(o.src==='woo'?'Stripe':'eBay Managed Payments')}</b></div></div>
     <div class="sec"><h2>Suivi</h2><div class="tl">
       <div>Commande payée<small>${o.date.toLocaleDateString('fr-FR')}</small></div>
       <div>Stock mis à jour sur ${o.src==='woo'?'eBay':'le site'} automatiquement<small>synchro</small></div>
@@ -650,7 +665,7 @@ function openOrder(id){
       ${['livree','litige'].includes(o.st)?'<div>Livrée<small>'+o.city+'</small></div>':''}
       ${o.st==='litige'?'<div>Demande de retour ouverte<small>à traiter</small></div>':''}
     </div></div>
-    <div class="actions">${o.edit?`<a class="btn primary" href="${o.edit}" target="_blank">📦 Ouvrir dans WooCommerce</a>`:''}<button class="btn ${o.edit?'':'primary'}" onclick="toast('🏷️ Étiquette ${o.ship} : bientôt branchée')">🏷️ Créer l'étiquette</button><button class="btn" onclick="toast('🧾 Facture PDF (démo)')">🧾 Facture</button></div>
+    <div class="actions">${o.edit?`<a class="btn primary" href="${o.edit}" target="_blank">📦 Ouvrir dans ${o.src==='ebay'?'eBay':'WooCommerce'}</a>`:''}${o.edit&&!o.track&&o.src!=='ebay'?`<a class="btn" href="${o.edit}" target="_blank">🏷️ Créer l'étiquette ${o.carrier||''}</a>`:''}${o.trackUrl?`<a class="btn" href="${o.trackUrl}" target="_blank">🚚 Suivre le colis</a>`:''}${o.edit?'':`<button class="btn primary" onclick="toast('🏷️ Démo')">🏷️ Créer l'étiquette</button>`}<button class="btn" onclick="toast('🧾 Facture PDF (démo)')">🧾 Facture</button></div>
   </div>`;
   openDrawer();
 }
