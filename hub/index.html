@@ -328,6 +328,13 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--mute);
         <p style="color:var(--mute)">📷 Instagram, Facebook, TikTok : <b style="color:var(--txt)">prévu plus tard</b>. On branchera les stats en lecture seule quand tu seras prêt, sans rien publier à ta place.</p></div>
     </section>
 
+    <!-- CHIFFRES -->
+    <section class="page" id="p-chiffres">
+      <div class="head"><div><h1>Chiffres</h1><p class="sub">Site et eBay, ensemble et séparés : ce qui rentre, ce qui sort, ce qui reste.</p></div><button class="btn" onclick="FIN.loaded=false;renderFin();loadFin().then(renderFin).catch(e=>{FIN.err=e.message;renderFin()})">🔄 Actualiser</button></div>
+      <div class="tabs" id="finPer"></div>
+      <div id="finBody"></div>
+    </section>
+
     <!-- CONNEXIONS -->
     <section class="page" id="p-connexions">
       <div class="head"><div><h1>Connexions</h1><p class="sub">Les outils que le Hub relie entre eux.</p></div></div>
@@ -540,8 +547,143 @@ function gate(){
 }
 function switchProfile(){try{sessionStorage.removeItem('lsmx_profile')}catch(e){}location.reload()}
 
+/* =================== CHIFFRES (finances) =================== */
+// Règles : aucun montant inventé. Chaque montant a une source ; une donnée manquante est signalée, jamais devinée.
+const EU=['FR','BE','DE','IT','ES','PT','NL','LU','IE','AT','FI','SE','DK','PL','CZ','SK','SI','HR','HU','RO','BG','GR','CY','MT','LV','LT','EE'];
+const r2=x=>Math.round((x+Number.EPSILON)*100)/100;
+const eur2=x=>x==null||isNaN(x)?'—':x.toLocaleString('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:2});
+let FIN={rows:[],loaded:false,err:null},ENVOIS={data:{},version:0},CREG={data:{grille:{}},version:0};
+let finPer='mois',finCh='all',finFrom='',finTo='';
+async function loadStore(k,def){try{const j=await hubApi('store/'+k);return{data:j.data||def,version:j.version||0}}catch(e){return{data:def,version:0}}}
+async function saveStore(k,obj){const j=await hubApi('store/'+k,{data:obj.data,version:obj.version});obj.version=j.version}
+async function loadFin(){
+  if(!LIVE){FIN.loaded=true;FIN.err='demo';return}
+  const F='id,number,status,date_created,date_paid,total,total_tax,shipping_total,shipping_tax,discount_total,payment_method,payment_method_title,billing,shipping,line_items,shipping_lines,fee_lines,refunds,meta_data,currency';
+  let wo=[];for(let p=1;p<=30;p++){const x=await wc(`orders?per_page=100&page=${p}&status=completed,refunded,processing,on-hold&_fields=${F}`);wo=wo.concat(x.j);if(p>=x.pages)break}
+  const eb=await hubApi('ebay-orders');
+  [ENVOIS,CREG]=await Promise.all([loadStore('envois',{}),loadStore('chiffres_reglages',{grille:{}})]);
+  const byId={},bySku={};PARTS.forEach(p=>{byId[p.id]=p;bySku[String(p.sku)]=p});
+  const rows=[];
+  wo.forEach(o=>{
+    const m=k=>{const x=(o.meta_data||[]).find(x=>x.key===k);return x?x.value:undefined};
+    const enc=+o.total, remb=r2((o.refunds||[]).reduce((a,r)=>a-(+r.total),0));
+    const ship=r2(+o.shipping_total+(+o.shipping_tax)); const pieces=r2(enc-ship);
+    let fee=null,feeSrc='',ecart=null;
+    if(m('_stripe_fee')!==undefined){fee=+m('_stripe_fee');feeSrc='Stripe (exact)';const sn=m('_stripe_net');if(sn!==undefined&&!remb){const d=r2(+sn-(enc-fee));if(Math.abs(d)>0.009)ecart=d}}
+    else if(m('_ppcp_paypal_fees')){const pf=m('_ppcp_paypal_fees');fee=+(((pf||{}).paypal_fee||{}).value||0);feeSrc='PayPal (exact)'}
+    else if(o.payment_method==='bacs'){fee=0;feeSrc='Virement (sans frais)'}
+    else feeSrc='inconnu';
+    const items=(o.line_items||[]).map(li=>{const p=byId[li.product_id];return{name:li.name,sku:li.sku||(p&&p.sku)||'',qty:li.quantity,price:r2(+li.total+(+li.total_tax)),cost:p&&p.cost>0?r2(p.cost*li.quantity):null,pid:li.product_id}});
+    const sm=(o.shipping_lines[0]||{});
+    rows.push({key:'w'+o.id,ch:'site',ref:'#'+o.number,date:new Date(o.date_paid||o.date_created),client:((o.billing.first_name||'')+' '+(o.billing.last_name||'')).trim(),country:(o.shipping.country||o.billing.country||'FR'),
+      enc,pieces,ship,remb,fee,feeSrc,ecart,net:fee==null?null:r2(enc-remb-fee),items,method:sm.method_id||'',methodTitle:sm.method_title||'',status:o.status,
+      wooTax:r2(+o.total_tax),link:LIVE.admin+'post.php?post='+o.id+'&action=edit'});
+  });
+  (eb.orders||[]).forEach(o=>{
+    if(o.cancel&&o.cancel!=='NONE_REQUESTED'&&!(+o.dueSeller))return; // commande annulée sans argent : ignorée
+    const enc=+o.total,remb=r2((o.refunds||[]).filter(r=>/REFUNDED|SUCCESS|COMPLETED/i.test(r.status)||!r.status).reduce((a,r)=>a+(+r.amount||0),0));
+    const ship=r2((+o.delivery||0)-(+o.deliveryDiscount||0));
+    const items=(o.items||[]).map(li=>{const p=bySku[String(li.sku)];return{name:li.title,sku:li.sku,qty:li.qty,price:+li.price,cost:p&&p.cost>0?r2(p.cost*li.qty):null,pid:p&&p.id}});
+    const fee=+o.fee;const net=o.dueSeller!==''?+o.dueSeller:r2(enc-remb-fee);
+    const calc=r2(enc-remb-fee);const ecart=Math.abs(net-calc)>0.009?r2(net-calc):null;
+    rows.push({key:'e'+o.id,ch:'ebay',ref:o.id,date:new Date(o.date),client:o.name||o.buyer,country:o.country||'',enc,pieces:r2(enc-ship),ship,remb,fee,feeSrc:'eBay (exact)',ecart,net,items,method:'ebay:'+(o.service||'?'),methodTitle:'eBay · '+(o.service||'service inconnu'),status:o.cancel!=='NONE_REQUESTED'?'annulée':'',wooTax:0,link:'https://www.ebay.fr/sh/ord/details?orderid='+encodeURIComponent(o.id)});
+  });
+  rows.forEach(computeRow);
+  rows.sort((a,b)=>b.date-a.date);FIN.rows=rows;FIN.loaded=true;
+}
+function computeRow(r){
+  const e=(ENVOIS.data||{})[r.key];const g=(CREG.data.grille||{})[r.method];
+  if(e&&e.c!=null&&e.c!==''){r.envoi=+e.c;r.envoiSrc=e.src==='facture'?'facture':'saisi'}
+  else if(g!=null&&g!==''){r.envoi=+g;r.envoiSrc='grille (estimé)'}
+  else{r.envoi=null;r.envoiSrc='manquant'}
+  const costs=r.items.map(i=>i.cost);r.achatManquant=costs.some(c=>c==null);r.achat=r2(costs.reduce((a,c)=>a+(c||0),0));
+  r.full=r.remb>0&&r.remb>=r.enc-0.01; // remboursée en totalité
+  if(r.full){r.achat=0;r.achatManquant=false} // pièce revenue en stock : pas de coût d'achat sur cette vente
+  r.marge=r.net==null?null:r2(r.net-(r.envoi||0)-r.achat);
+  r.complete=r.net!=null&&r.envoi!=null&&!r.achatManquant;
+  const ventTTC=r2(r.enc-r.remb);const base=r2(ventTTC-r.achat);
+  r.horsUE=r.country&&!EU.includes(r.country);
+  r.tva=r.full||r.horsUE?0:r2(Math.max(0,base)*20/120);
+  r.margeApres=r.marge==null?null:r2(r.marge-r.tva);
+}
+function finRange(){const now=new Date();let a,b=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+  if(finPer==='mois')a=new Date(now.getFullYear(),now.getMonth(),1);
+  else if(finPer==='moisprec'){a=new Date(now.getFullYear(),now.getMonth()-1,1);b=new Date(now.getFullYear(),now.getMonth(),1)}
+  else if(finPer==='30j')a=new Date(now-30*864e5);
+  else if(finPer==='annee')a=new Date(now.getFullYear(),0,1);
+  else if(finPer==='perso'){a=finFrom?new Date(finFrom):new Date(2000,0,1);b=finTo?new Date(new Date(finTo).getTime()+864e5):b}
+  else a=new Date(2000,0,1);
+  return[a,b]}
+function finRows(ch){const[a,b]=finRange();return FIN.rows.filter(r=>r.date>=a&&r.date<b&&(ch==='all'||r.ch===ch))}
+function finSum(rows){const s=k=>r2(rows.reduce((a,r)=>a+(r[k]||0),0));
+  return{n:rows.length,enc:s('enc'),pieces:s('pieces'),ship:s('ship'),remb:s('remb'),fee:s('fee'),net:s('net'),envoi:s('envoi'),achat:s('achat'),marge:s('marge'),tva:s('tva'),margeApres:s('margeApres'),
+    envoiManq:rows.filter(r=>r.envoi==null).length,envoiEst:rows.filter(r=>r.envoiSrc==='grille (estimé)').length,achatManq:rows.filter(r=>r.achatManquant).length,feeManq:rows.filter(r=>r.fee==null).length,ecarts:rows.filter(r=>r.ecart!=null).length,wooTax:s('wooTax')}}
+function finBlock(t,rows,col){const S=finSum(rows);const pct=(x)=>S.enc?Math.round(x/S.enc*1000)/10+' %':'';
+  const line=(l,v,sub,cls='',neg)=>`<div style="display:flex;padding:7px 0;border-bottom:1px dashed var(--line);gap:10px"><span>${l}${sub?`<small style="display:block;color:var(--mute);font-size:12px">${sub}</small>`:''}</span><b class="${cls}" style="margin-left:auto;white-space:nowrap">${neg&&v?'− ':''}${eur2(v)}</b></div>`;
+  return `<div class="card" style="border-top:3px solid ${col}"><h2>${t} <span style="color:var(--mute);font-weight:500;text-transform:none;letter-spacing:0">· ${S.n} ventes</span></h2>
+   ${line('Encaissé (payé par les clients)',S.enc,'pièces + livraison, TTC')}
+   ${line('dont pièces',S.pieces)}${line('dont livraison facturée au client',S.ship,pct(S.ship)+' du CA')}
+   ${line('Remboursé aux clients',S.remb,'',S.remb?'':'',true)}
+   ${line('Frais '+(t==='eBay'?'eBay':t==='Site'?'Stripe / PayPal':'plateformes'),S.fee,pct(S.fee)+' du CA'+(S.feeManq?` · ⚠️ ${S.feeManq} inconnus`:''),'',true)}
+   ${line('= Net reçu',S.net,'ce qui arrive sur le compte','')}
+   ${line('Coût réel des envois',S.envoi,S.envoiManq?`⚠️ ${S.envoiManq} envoi${S.envoiManq>1?'s':''} sans coût renseigné`:S.envoiEst?`dont ${S.envoiEst} estimés (grille)`:'tous renseignés','',true)}
+   ${line('Livraison : facturée − coût réel',r2(S.ship-S.envoi),S.envoiManq?'incomplet tant que des coûts manquent':'',S.ship-S.envoi>=0?'up':'')}
+   ${line('Prix d\'achat des pièces vendues',S.achat,S.achatManq?`⚠️ ${S.achatManq} vente${S.achatManq>1?'s':''} avec prix d'achat manquant`:'','',true)}
+   <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>Marge</b><small style="display:block;color:var(--mute);font-size:12px">net reçu − envois − achats</small></span><b style="margin-left:auto;color:var(--green);font-size:20px">${eur2(S.marge)}</b></div>
+   ${line('TVA sur la marge (estimation)',S.tva,'20/120 de (vente TTC − prix d\'achat), hors pays hors UE','',true)}
+   <div style="display:flex;padding:10px 0;gap:10px;font-size:17px"><span><b>Marge après TVA</b></span><b style="margin-left:auto;color:var(--green);font-size:22px">${eur2(S.margeApres)}</b></div>
+   ${S.envoiManq||S.achatManq||S.feeManq?`<div class="alert" style="margin:8px 0 0">⚠️ <span>Marge <b>incomplète</b> : il manque des données (voir le détail). Les montants manquants ne sont pas devinés.</span></div>`:''}
+   ${S.ecarts?`<div class="alert red" style="margin:8px 0 0">🔎 <span>${S.ecarts} commande${S.ecarts>1?'s':''} où le net annoncé par la plateforme ne correspond pas au calcul : à vérifier (colonne « Écart »).</span></div>`:''}
+  </div>`}
+function renderFin(){
+  const box=$('#finBody');if(!box)return;
+  if(!LIVE){box.innerHTML='<div class="empty">Les chiffres ne s\'affichent qu\'avec les vraies données, sur lsmx-pieces.com/hub.</div>';return}
+  if(!FIN.loaded){box.innerHTML='<div class="empty">Chargement des chiffres…</div>';return}
+  if(FIN.err){box.innerHTML='<div class="alert red">⚠️ '+FIN.err+'</div>';return}
+  const pers=[['mois','Ce mois-ci'],['moisprec','Mois dernier'],['30j','30 derniers jours'],['annee','Cette année'],['tout','Tout'],['perso','Dates…']];
+  $('#finPer').innerHTML=pers.map(([k,l])=>`<button class="tab ${finPer===k?'on':''}" onclick="finPer='${k}';renderFin()">${l}</button>`).join('')+(finPer==='perso'?` <input type="date" value="${finFrom}" onchange="finFrom=this.value;renderFin()" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px"> → <input type="date" value="${finTo}" onchange="finTo=this.value;renderFin()" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px">`:'');
+  const all=finRows('all'),site=finRows('site'),eb=finRows('ebay');
+  // mois
+  const months={};FIN.rows.forEach(r=>{const k=r.date.getFullYear()+'-'+String(r.date.getMonth()+1).padStart(2,'0');(months[k]=months[k]||{site:0,ebay:0,marge:0,mc:true});months[k][r.ch]+=r.enc-r.remb;months[k].marge+=r.marge||0;if(!r.complete)months[k].mc=false});
+  const mk=Object.keys(months).sort().slice(-12);const mx=Math.max(1,...mk.map(k=>months[k].site+months[k].ebay));
+  const chart=`<div class="card" style="margin-top:16px"><h2>Ventes encaissées par mois (net des remboursements)</h2><div class="bars" style="height:200px">${mk.map(k=>{const m=months[k];return `<div class="b" title="${k} · site ${eur2(m.site)} · eBay ${eur2(m.ebay)} · marge ${eur2(m.marge)}${m.mc?'':' (incomplète)'}"><div style="font-size:11px;color:var(--green)">${Math.round(m.marge)}€</div><div class="stk" style="height:${(m.site+m.ebay)/mx*100}%">${m.ebay?`<div class="col e" style="flex:${m.ebay}"></div>`:''}${m.site?`<div class="col" style="flex:${m.site}"></div>`:''}</div><span>${k.slice(5)}/${k.slice(2,4)}</span></div>`}).join('')}</div>
+    <div style="display:flex;gap:16px;font-size:12px;color:var(--mute);margin-top:8px"><span><span class="dot" style="background:var(--orange)"></span>Site</span><span><span class="dot" style="background:var(--ebay)"></span>eBay</span><span style="color:var(--green)">€ en vert = marge du mois</span></div></div>`;
+  const S=finSum(all);
+  const kp=[['Encaissé',S.enc],['Net reçu',S.net],['Marge',S.marge],['Marge après TVA',S.margeApres]];
+  const list=finCh==='all'?all:finCh==='site'?site:eb;
+  const src=s=>s==='manquant'?'<span style="color:var(--pink)">manquant</span>':s==='grille (estimé)'?'<span style="color:var(--amber)">estimé</span>':`<span style="color:var(--green)">${s}</span>`;
+  box.innerHTML=`<div class="grid kpis">${kp.map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="font-size:34px">${eur2(v)}</div><div class="d">${S.n} ventes · site ${site.length} · eBay ${eb.length}</div></div>`).join('')}</div>
+   <div class="grid three">${finBlock('Total',all,'var(--violet)')}${finBlock('Site',site,'var(--orange)')}${finBlock('eBay',eb,'var(--ebay)')}</div>
+   ${chart}
+   <div class="card" style="margin-top:16px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Détail vente par vente</h2>
+     <div class="tabs" style="margin:0 0 0 auto">${[['all','Tout'],['site','Site'],['ebay','eBay']].map(([k,l])=>`<button class="tab ${finCh===k?'on':''}" onclick="finCh='${k}';renderFin()">${l}</button>`).join('')}</div>
+     <button class="btn sm" onclick="finCsv()">📋 Copier pour Excel</button><button class="btn sm" onclick="editGrille()">🚚 Grille des coûts d'envoi</button></div>
+   <div style="overflow:auto;margin-top:12px"><table class="tbl" style="font-size:13px;min-width:1100px"><thead><tr><th>Date</th><th>Vente</th><th>Encaissé</th><th>dont livr.</th><th>Remb.</th><th>Frais</th><th>Net reçu</th><th>Coût envoi</th><th>Achat</th><th>Marge</th><th>TVA marge</th><th>Après TVA</th></tr></thead><tbody>
+   ${list.map((r,i)=>`<tr><td>${r.date.toLocaleDateString('fr-FR')}</td><td><span class="ch ${r.ch==='site'?'woo':'ebay'}">${r.ch==='site'?'SITE':'eBay'}</span> <a href="${r.link}" target="_blank" style="color:var(--blue)">${r.ch==='site'?r.ref:'…'+r.ref.slice(-6)}</a><small style="display:block;color:var(--mute)">${(r.client||'').slice(0,22)} · ${r.country}${r.status?' · '+r.status:''}</small><small style="display:block;color:var(--mute);max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${r.items.map(i=>i.name).join(' + ').replace(/"/g,'')}">${r.items.map(i=>i.name).join(' + ')}</small></td>
+     <td>${eur2(r.enc)}</td><td>${eur2(r.ship)}</td><td>${r.remb?'−'+eur2(r.remb):''}</td><td>${r.fee==null?'<span style="color:var(--pink)">inconnu</span>':'−'+eur2(r.fee)}<small style="display:block;color:var(--mute)">${r.feeSrc}</small></td>
+     <td><b>${eur2(r.net)}</b>${r.ecart!=null?`<small style="display:block;color:var(--pink)">écart ${eur2(r.ecart)}</small>`:''}</td>
+     <td><input type="number" step="0.01" min="0" value="${(ENVOIS.data[r.key]||{}).c??''}" placeholder="${r.envoiSrc==='grille (estimé)'?r.envoi:'€'}" onchange="setEnvoi('${r.key}',this.value)" style="width:76px;background:var(--bg2);border:1px solid ${r.envoi==null?'var(--pink)':'var(--line)'};border-radius:7px;padding:5px"><small style="display:block">${src(r.envoiSrc)} · ${r.methodTitle.replace('Chronopost - ','Chrono ').slice(0,26)}</small></td>
+     <td>${r.achatManquant?'<span style="color:var(--pink)">manquant</span>':'−'+eur2(r.achat)}</td>
+     <td><b style="color:${r.marge==null?'var(--mute)':r.marge>=0?'var(--green)':'var(--pink)'}">${eur2(r.marge)}</b>${r.complete?'':'<small style="display:block;color:var(--amber)">incomplète</small>'}</td>
+     <td>${r.horsUE?'<small>hors UE</small>':eur2(r.tva)}</td><td><b>${eur2(r.margeApres)}</b></td></tr>`).join('')}</tbody></table></div>
+   <p style="color:var(--mute);font-size:12px;margin-top:10px;line-height:1.5">Sources : montants de vente, livraison facturée, remboursements et frais lus dans WooCommerce (Stripe/PayPal) et dans l'API eBay. Prix d'achat : champ « prix d'achat » de chaque fiche. Coût d'envoi : saisi ou importé de la facture ; « estimé » = grille. TVA sur la marge = estimation indicative (20/120 de vente TTC − prix d'achat, 0 hors UE et sur les ventes remboursées) : ton comptable reste la référence. Pour info, WooCommerce affiche ${eur2(S.wooTax)} de TVA dans les prix du site sur la période.</p></div>`;
+}
+async function setEnvoi(key,v){const d=ENVOIS.data||{};if(v===''||v==null)delete d[key];else d[key]={c:r2(+v),src:'saisi',by:PROFILE||'',at:new Date().toISOString()};ENVOIS.data=d;
+  try{await saveStore('envois',ENVOIS);FIN.rows.forEach(r=>r.key===key&&computeRow(r));renderFin();toast('✅ Coût d\'envoi enregistré')}catch(e){toast('⚠️ '+e.message);ENVOIS=await loadStore('envois',{});FIN.rows.forEach(computeRow);renderFin()}}
+function editGrille(){const g=CREG.data.grille||{};const meth={};FIN.rows.forEach(r=>{meth[r.method]=meth[r.method]||{t:r.methodTitle,n:0};meth[r.method].n++});
+  $('#drawer').innerHTML=`<div class="dr-head"><div class="thumb" style="width:52px;height:52px;font-size:26px">🚚</div><div><h1 style="font-size:28px">Grille des coûts d'envoi</h1><div style="color:var(--mute)">Ce que TE coûte un envoi, par mode de livraison. Sert d'estimation quand le coût exact n'est pas saisi.</div></div><button class="x" onclick="closeDrawer()">×</button></div>
+  <div class="dr-body">${Object.entries(meth).sort((a,b)=>b[1].n-a[1].n).map(([k,m])=>`<label style="display:flex;align-items:center;gap:10px"><span style="flex:1">${m.t}<small style="display:block;color:var(--mute)">${m.n} envois</small></span><input data-k="${k}" type="number" step="0.01" min="0" value="${g[k]??''}" placeholder="€" style="width:100px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px"></label>`).join('')}
+  <div style="font-size:13px;color:var(--mute)">Laisse vide si tu ne sais pas : le Hub l'indiquera comme manquant plutôt que d'inventer.</div>
+  <div class="actions"><button class="btn primary" onclick="saveGrille()">💾 Enregistrer</button></div></div>`;openDrawer()}
+async function saveGrille(){const g={};document.querySelectorAll('#drawer input[data-k]').forEach(i=>{if(i.value!=='')g[i.dataset.k]=r2(+i.value)});CREG.data.grille=g;
+  try{await saveStore('chiffres_reglages',CREG);FIN.rows.forEach(computeRow);closeDrawer();renderFin();toast('✅ Grille enregistrée')}catch(e){toast('⚠️ '+e.message)}}
+function finCsv(){const rows=finCh==='all'?finRows('all'):finRows(finCh);const f=x=>x==null?'':String(x).replace('.',',');
+  const head=['Date','Canal','Référence','Client','Pays','Pièces','Encaissé','dont livraison','Remboursé','Frais','Source frais','Net reçu','Coût envoi','Source envoi','Prix achat','Achat manquant','Marge','TVA marge (estim.)','Marge après TVA'];
+  const t=[head.join('\t')].concat(rows.map(r=>[r.date.toLocaleDateString('fr-FR'),r.ch==='site'?'Site':'eBay',r.ref,r.client,r.country,r.items.map(i=>i.name).join(' + '),f(r.enc),f(r.ship),f(r.remb),f(r.fee),r.feeSrc,f(r.net),f(r.envoi),r.envoiSrc,f(r.achat),r.achatManquant?'oui':'',f(r.marge),f(r.tva),f(r.margeApres)].join('\t'))).join('\n');
+  try{navigator.clipboard.writeText(t).then(()=>toast('📋 '+rows.length+' lignes copiées : colle dans Excel'),()=>toast('Copie refusée'))}catch(e){toast('Copie refusée')}}
+
 /* =================== NAVIGATION =================== */
-const PAGES=[['accueil','🏠','Accueil'],['pieces','🔧','Pièces'],['commandes','📦','Commandes'],['messages','📩','Demandes'],['fournisseurs','🚚','Fournisseurs'],['stats','📊','Stats'],['connexions','🔌','Connexions']];
+const PAGES=[['accueil','🏠','Accueil'],['chiffres','💶','Chiffres'],['pieces','🔧','Pièces'],['commandes','📦','Commandes'],['messages','📩','Demandes'],['fournisseurs','🚚','Fournisseurs'],['stats','📊','Stats'],['connexions','🔌','Connexions']];
 const $=s=>document.querySelector(s);
 function counts(){return{commandes:ORDERS.filter(o=>o.st==='payee'||o.st==='prete').length,messages:REQS.filter(r=>r.piece&&!r.done).length,pieces:PARTS.filter(p=>p.st==='publier').length}}
 function renderNav(cur){
@@ -888,10 +1030,10 @@ function closeDrawer(){$('#drawer').classList.remove('show');$('#veil').classLis
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
 let tt;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('show'),2400)}
 
-function renderAll(){renderHome();renderParts();renderOrders();renderMsgs();renderSup();renderStats();renderConn();go(location.hash.slice(1)||'accueil')}
+function renderAll(){renderFin();renderHome();renderParts();renderOrders();renderMsgs();renderSup();renderStats();renderConn();go(location.hash.slice(1)||'accueil')}
 if(LIVE){
   document.body.insertAdjacentHTML('beforeend','<div class="loader" id="loader"><div class="logo">LSMX</div><div id="loadTxt" style="color:var(--mute)">Chargement du stock…</div></div>');
-  Promise.all([loadLive(),gate()]).then(()=>{$('#loader').remove();$('#whoBtnTop').style.display='';$('#whoBtnTop').title='Changer de profil ('+PROFILE+')';$('#whoTag').innerHTML=`👤 <b style="color:var(--txt)">${PROFILE}</b> · <a href="#" onclick="switchProfile();return false" style="color:var(--orange)">changer</a>`;$('#modeTag').innerHTML='<span class="dot" style="background:var(--green)"></span>Connecté à lsmx-pieces.com';renderAll()})
+  Promise.all([loadLive(),gate()]).then(()=>{loadFin().then(renderFin).catch(e=>{FIN.err='Chargement des chiffres impossible : '+e.message;FIN.loaded=true;renderFin()});$('#loader').remove();$('#whoBtnTop').style.display='';$('#whoBtnTop').title='Changer de profil ('+PROFILE+')';$('#whoTag').innerHTML=`👤 <b style="color:var(--txt)">${PROFILE}</b> · <a href="#" onclick="switchProfile();return false" style="color:var(--orange)">changer</a>`;$('#modeTag').innerHTML='<span class="dot" style="background:var(--green)"></span>Connecté à lsmx-pieces.com';renderAll()})
    .catch(e=>{console.error(e);if(!$('#loader'))document.body.insertAdjacentHTML('beforeend','<div class="loader" id="loader"><div class="logo">LSMX</div><div id="loadTxt"></div></div>');$('#loadTxt').innerHTML='⚠️ Impossible de charger les données : '+e.message+'<br><br><button class="btn" onclick="location.reload()">Réessayer</button>'});
 }else renderAll();
 </script>
