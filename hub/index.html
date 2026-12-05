@@ -472,7 +472,7 @@ function mapProduct(p){
     edit:LIVE.admin+'post.php?post='+p.id+'&action=edit',log:Array.isArray(log)?log:null};
 }
 function mapOrder(o){
-  const map={processing:'payee','on-hold':'payee',pending:'payee',completed:'expediee',refunded:'litige',cancelled:'litige',failed:'litige'};
+  const map={processing:'payee','on-hold':'payee',pending:'payee',completed:'expediee',refunded:'litige',cancelled:'litige',failed:'litige',lpc_ready_to_ship:'prete',lpc_transit:'expediee',lpc_partial_expedition:'expediee',lpc_delivered:'livree',lpc_anomaly:'litige'};
   const items=o.line_items.map(li=>PARTS.find(p=>p.id===li.product_id)||{id:0,name:li.name,ic:'📦',brand:'',model:'',sku:li.sku||'',price:+li.total,cost:0,loc:'—',etat:''});
   const b=o.billing||{},s=o.shipping||{};
   const om=k=>{const m=(o.meta_data||[]).find(m=>m.key===k);return m?m.value:''};
@@ -482,7 +482,7 @@ function mapOrder(o){
   const rl=om('_shipping_method_chronorelais');try{const r=typeof rl==='string'?JSON.parse(rl):rl;if(r&&r.name)relay=r.name+' · '+r.city}catch(e){}
   const method=(o.shipping_lines[0]||{}).method_id||'';if(!carrier)carrier=/chrono/.test(method)?'Chronopost':/lpc|colissimo/.test(method)?'Colissimo':'';
   return{id:'#'+o.number,oid:o.id,src:'woo',client:((b.first_name||'')+' '+(b.last_name||'').slice(0,1)+'.').trim(),city:s.city||b.city||'',items,tot:+o.total,
-    ship:(o.shipping_lines[0]||{}).method_title||'—',st:o.status==='processing'&&track?'prete':o.status==='completed'&&delivered?'livree':map[o.status]||'payee',wstatus:o.status,date:new Date(o.date_created),track,trackUrl,carrier,relay,delivered,
+    ship:(o.shipping_lines[0]||{}).method_title||'—',st:o.status==='processing'&&track?'prete':o.status==='completed'&&delivered?'livree':map[o.status]||(/^lpc_/.test(o.status)?'expediee':'payee'),wstatus:o.status,date:new Date(o.date_created),track,trackUrl,carrier,relay,delivered,
     pay:o.payment_method_title,edit:LIVE.admin+'post.php?post='+o.id+'&action=edit'};
 }
 function mapEbayOrder(o){
@@ -559,7 +559,8 @@ async function saveStore(k,obj){const j=await hubApi('store/'+k,{data:obj.data,v
 async function loadFin(){
   if(!LIVE){FIN.loaded=true;FIN.err='demo';return}
   const F='id,number,status,date_created,date_paid,total,total_tax,shipping_total,shipping_tax,discount_total,payment_method,payment_method_title,billing,shipping,line_items,shipping_lines,fee_lines,refunds,meta_data,currency';
-  let wo=[];for(let p=1;p<=30;p++){const x=await wc(`orders?per_page=100&page=${p}&status=completed,refunded,processing,on-hold&_fields=${F}`);wo=wo.concat(x.j);if(p>=x.pages)break}
+  let wo=[];for(let p=1;p<=30;p++){const x=await wc(`orders?per_page=100&page=${p}&status=any&_fields=${F}`);wo=wo.concat(x.j);if(p>=x.pages)break}
+  wo=wo.filter(o=>!['cancelled','failed','pending','checkout-draft','trash','draft','auto-draft'].includes(o.status)); // payées seulement (y compris statuts Colissimo lpc_*)
   const eb=await hubApi('ebay-orders');
   let EBF;[ENVOIS,CREG,EBF]=await Promise.all([loadStore('envois',{}),loadStore('chiffres_reglages',{grille:{},coutDefaut:9}),loadStore('ebay_frais',{items:[]})]);
   FIN.extra=((EBF.data||{}).items||[]).map(x=>({date:new Date(x.d),type:x.t,amount:+x.a,desc:x.desc||''}));FIN.extraMeta=EBF.data||{};
