@@ -593,9 +593,10 @@ async function loadFin(){
   rows.sort((a,b)=>b.date-a.date);FIN.rows=rows;FIN.loaded=true;
 }
 function computeRow(r){
-  const e=(ENVOIS.data||{})[r.key];const g=(CREG.data.grille||{})[r.method];
+  r.envoiEst=false;const e=(ENVOIS.data||{})[r.key];const g=(CREG.data.grille||{})[r.method];
   if(e&&e.c!=null&&e.c!==''){r.envoi=+e.c;r.envoiSrc=e.src==='grille'?'grille Colissimo (estimé)':e.src==='facture'?(r.ch==='ebay'?'étiquette eBay':'facture '+(e.inv&&/^W/.test(e.inv)?'Chronopost':'transporteur')):'saisi'}
   else if(g!=null&&g!==''){r.envoi=+g;r.envoiSrc='grille (estimé)'}
+  else if(r.ship>0){r.envoi=r.ship;r.envoiSrc='estimé (port payé par le client)';r.envoiEst=true}
   else{r.envoi=null;r.envoiSrc='manquant'}
   const def=CREG.data.coutDefaut;const hasDef=def!=null&&def!=='';
   r.achatMoyenne=0;const costs=r.items.map(i=>{if(i.cost!=null)return i.cost;if(hasDef){r.achatMoyenne+=i.qty||1;return r2((+def)*(i.qty||1))}return null});
@@ -603,7 +604,7 @@ function computeRow(r){
   r.full=r.remb>0&&r.remb>=r.enc-0.01; // remboursée en totalité
   if(r.full){r.achat=0;r.achatManquant=false;r.achatMoyenne=0} // pièce revenue en stock : pas de coût d'achat sur cette vente
   r.marge=r.net==null?null:r2(r.net-(r.envoi||0)-r.achat);
-  r.complete=r.net!=null&&r.envoi!=null&&!r.achatManquant;
+  r.complete=r.net!=null&&r.envoi!=null&&!r.envoiEst&&!r.achatManquant;
   const ventTTC=r2(r.enc-r.remb);const base=r2(ventTTC-r.achat);
   r.horsUE=r.country&&!EU.includes(r.country);
   r.tva=r.full||r.horsUE?0:r2(Math.max(0,base)*20/120);
@@ -658,7 +659,7 @@ function renderFin(){
   const S=finSum(all,'all');
   const kp=[['Encaissé',S.enc],['Net reçu',S.netApres],['Marge',S.marge],['Marge après TVA',S.margeApres]];
   const list=finCh==='all'?all:finCh==='site'?site:eb;
-  const src=s=>s==='manquant'?'<span style="color:var(--pink)">manquant</span>':s==='grille (estimé)'?'<span style="color:var(--amber)">estimé</span>':`<span style="color:var(--green)">${s}</span>`;
+  const src=s=>s==='manquant'?'<span style="color:var(--pink)">manquant</span>':/estimé/.test(s)?`<span style="color:var(--amber)">${s}</span>`:`<span style="color:var(--green)">${s}</span>`;
   box.innerHTML=`<div class="grid kpis">${kp.map(([l,v])=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="font-size:34px">${eur2(v)}</div><div class="d">${S.n} ventes · site ${site.length} · eBay ${eb.length}</div></div>`).join('')}</div>
    <div class="grid three">${finBlock('Total',all,'var(--violet)','all')}${finBlock('Site',site,'var(--orange)','site')}${finBlock('eBay',eb,'var(--ebay)','ebay')}</div>
    ${chart}
@@ -669,7 +670,7 @@ function renderFin(){
    ${list.map((r,i)=>`<tr><td>${r.date.toLocaleDateString('fr-FR')}</td><td><span class="ch ${r.ch==='site'?'woo':'ebay'}">${r.ch==='site'?'SITE':'eBay'}</span> <a href="${r.link}" target="_blank" style="color:var(--blue)">${r.ch==='site'?r.ref:'…'+r.ref.slice(-6)}</a><small style="display:block;color:var(--mute)">${(r.client||'').slice(0,22)} · ${r.country}${r.status?' · '+r.status:''}</small><small style="display:block;color:var(--mute);max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${r.items.map(i=>i.name).join(' + ').replace(/"/g,'')}">${r.items.map(i=>i.name).join(' + ')}</small></td>
      <td>${eur2(r.enc)}</td><td>${eur2(r.ship)}</td><td>${r.remb?'−'+eur2(r.remb):''}</td><td>${r.fee==null?'<span style="color:var(--pink)">inconnu</span>':'−'+eur2(r.fee)}<small style="display:block;color:var(--mute)">${r.feeSrc}</small></td>
      <td><b>${eur2(r.net)}</b>${r.ecart!=null?`<small style="display:block;color:var(--pink)">écart ${eur2(r.ecart)}</small>`:''}</td>
-     <td><input type="number" step="0.01" min="0" value="${(ENVOIS.data[r.key]||{}).c??''}" placeholder="${r.envoiSrc==='grille (estimé)'?r.envoi:'€'}" onchange="setEnvoi('${r.key}',this.value)" style="width:76px;background:var(--bg2);border:1px solid ${r.envoi==null?'var(--pink)':'var(--line)'};border-radius:7px;padding:5px"><small style="display:block">${src(r.envoiSrc)} · ${r.methodTitle.replace('Chronopost - ','Chrono ').slice(0,26)}</small></td>
+     <td><input type="number" step="0.01" min="0" value="${(ENVOIS.data[r.key]||{}).c??''}" placeholder="${/estimé/.test(r.envoiSrc)?r.envoi:'€'}" onchange="setEnvoi('${r.key}',this.value)" style="width:76px;background:var(--bg2);border:1px solid ${r.envoi==null?'var(--pink)':'var(--line)'};border-radius:7px;padding:5px"><small style="display:block">${src(r.envoiSrc)} · ${r.methodTitle.replace('Chronopost - ','Chrono ').slice(0,26)}</small></td>
      <td>${r.achatManquant?'<span style="color:var(--pink)">manquant</span>':'−'+eur2(r.achat)}${r.achatMoyenne?'<small style="display:block;color:var(--amber)">prix moyen</small>':''}</td>
      <td><b style="color:${r.marge==null?'var(--mute)':r.marge>=0?'var(--green)':'var(--pink)'}">${eur2(r.marge)}</b>${r.complete?'':'<small style="display:block;color:var(--amber)">incomplète</small>'}</td>
      <td>${r.horsUE?'<small>hors UE</small>':eur2(r.tva)}</td><td><b>${eur2(r.margeApres)}</b></td></tr>`).join('')}</tbody></table></div>
