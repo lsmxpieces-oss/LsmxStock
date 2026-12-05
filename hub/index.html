@@ -147,6 +147,13 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--mute);
 /* drawer */
 .veil{position:fixed;inset:0;background:rgba(5,3,8,.6);backdrop-filter:blur(3px);z-index:50;display:none}
 .veil.show{display:block}
+.pf{display:flex;flex-direction:column;gap:12px}.pfg{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pfl{display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px}
+.pfi{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;outline:none;color:inherit;font:inherit}.pfi:focus{border-color:var(--orange)}
+.pfchips{display:flex;flex-wrap:wrap;gap:6px}.pfchip{background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:4px 10px;font-size:13px}.pfchip b{margin-left:6px;cursor:pointer;color:var(--pink)}
+.pfpill{border:1px solid var(--line);border-radius:20px;padding:4px 10px;font-size:12px;cursor:pointer;color:var(--mute)}.pfpill.on{border-color:var(--orange);color:var(--orange);background:rgba(255,122,26,.1)}
+.pfphotos{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}.pfph{width:84px;height:84px;border-radius:12px;background:var(--panel2) center/cover;border:1px solid var(--line);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;cursor:pointer}
+.pfph b{position:absolute;top:3px;right:5px;font-size:13px;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center}.pfph i{position:absolute;bottom:3px;left:4px;font-size:10px;font-style:normal;background:var(--orange);color:#fff;border-radius:6px;padding:1px 5px}.pfph i.n{background:var(--blue)}.pfph small{font-size:11px;color:var(--mute)}
+@media(max-width:560px){.pfg{grid-template-columns:1fr}}
 .drawer{position:fixed;top:0;right:0;height:100%;width:min(560px,100%);background:var(--bg2);border-left:1px solid var(--line);z-index:60;transform:translateX(105%);transition:.28s cubic-bezier(.2,.8,.2,1);overflow:auto}
 .drawer.show{transform:none}
 .dr-head{position:sticky;top:0;background:var(--bg2);padding:18px 22px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start;z-index:2}
@@ -255,7 +262,7 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--mute);
         <div class="results" id="results"></div>
       </div>
       <div class="top-actions">
-        <button class="btn hide-m" onclick="toast('📸 Ajout de pièce : bientôt branché sur WooCommerce')">＋ <span>Nouvelle pièce</span></button>
+        <button class="btn hide-m" onclick="openPieceForm()">＋ <span>Nouvelle pièce</span></button>
         <button class="btn" id="whoBtnTop" style="display:none" onclick="switchProfile()" title="Changer de profil">👤</button><button class="btn bell" onclick="go('messages')">🔔<b id="bellN">0</b></button>
       </div>
     </header>
@@ -287,10 +294,11 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--mute);
     <!-- PIECES -->
     <section class="page" id="p-pieces">
       <div class="head"><div><h1>Pièces</h1><p class="sub">Tout le stock, de la rentrée jusqu'à l'expédition.</p></div>
-        <button class="btn primary" onclick="toast('📸 Création de fiche : photos → IA → WooCommerce + eBay')">＋ Nouvelle pièce</button></div>
+        <button class="btn primary" onclick="openPieceForm()">＋ Nouvelle pièce</button></div>
       <div class="tabs" id="ptabs"></div>
+      <input id="psearch" placeholder="🔎 Chercher une pièce : nom, UGS, modèle, réf. constructeur…" oninput="pLimit=100;renderParts()" autocomplete="off" style="width:100%;margin-bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:11px 13px;outline:none">
       <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap" id="pfilters"></div>
-      <table class="tbl"><thead><tr><th>Pièce</th><th>Statut</th><th>Prix</th><th>Canaux</th><th>État</th><th>Rentrée</th></tr></thead><tbody id="ptbody"></tbody></table>
+      <table class="tbl"><thead><tr><th>Pièce</th><th>Statut</th><th>Prix</th><th>Canaux</th><th>État</th><th>Rentrée</th><th></th></tr></thead><tbody id="ptbody"></tbody></table>
     </section>
 
     <!-- COMMANDES -->
@@ -760,11 +768,12 @@ let pTab='vente',pBrand='',pLimit=100;
 function renderParts(){
   $('#ptabs').innerHTML=[{k:'all',l:'Toutes'}].concat(STATUTS).map(s=>{const n=s.k==='all'?PARTS.length:PARTS.filter(p=>p.st===s.k).length;if(LIVE&&!n&&s.k!=='all')return '';return `<button class="tab ${pTab===s.k?'on':''}" onclick="pTab='${s.k}';renderParts()">${s.l}<i>${n}</i></button>`}).join('');
   $('#pfilters').innerHTML=['',...BRANDS].map(b=>`<button class="btn sm" style="${pBrand===b?'border-color:var(--orange);color:var(--orange)':''}" onclick="pBrand='${b}';renderParts()">${b||'Toutes marques'}</button>`).join('');
-  const list=PARTS.filter(p=>(pTab==='all'||p.st===pTab)&&(!pBrand||p.brand===pBrand)).sort((a,b)=>b.inDate-a.inDate);
+  const pq=norm(($('#psearch')||{}).value||'').trim();const pqw=pq.split(/\s+/).filter(Boolean);
+  const list=PARTS.filter(p=>(pq||pTab==='all'||p.st===pTab)&&(!pBrand||p.brand===pBrand)&&(!pqw.length||pqw.every(w=>norm([p.name,p.sku,p.brand,p.model,p.year,p.ref,p.loc,p.sub].join(' ')).includes(w)))).sort((a,b)=>b.inDate-a.inDate);
   $('#ptbody').innerHTML=list.slice(0,pLimit).map(p=>{const s=STATUTS.find(x=>x.k===p.st);
     return `<tr class="row" onclick="openPart(${p.id})"><td><div class="cell-main">${th(p)}<div><b>${p.name}</b><small>${p.brand} ${p.model} ${p.year} · <span class="mono">${p.sku}</span></small></div></div></td>
     <td><span class="badge ${s.c}">${s.l}</span></td><td><b>${eur(p.price)}</b></td>
-    <td><span class="ch ${p.woo?'woo':'off'}">SITE</span><span class="ch ${p.ebay?'ebay':'off'}">eBay</span></td><td>${p.etat}</td><td>${fmtD(p.inDate)}</td></tr>`}).join('')+(list.length>pLimit?`<tr><td colspan="6" style="text-align:center"><button class="btn sm" onclick="pLimit+=100;renderParts()">Afficher plus (${list.length-pLimit} restantes)</button></td></tr>`:'')||`<tr><td colspan="6" class="empty">Aucune pièce ici 👌</td></tr>`;
+    <td><span class="ch ${p.woo?'woo':'off'}">SITE</span><span class="ch ${p.ebay?'ebay':'off'}">eBay</span></td><td>${p.etat}</td><td>${fmtD(p.inDate)}</td><td><button class="btn sm" title="Modifier" onclick="event.stopPropagation();openPieceForm(${p.id})">✏️</button></td></tr>`}).join('')+(list.length>pLimit?`<tr><td colspan="7" style="text-align:center"><button class="btn sm" onclick="pLimit+=100;renderParts()">Afficher plus (${list.length-pLimit} restantes)</button></td></tr>`:'')||`<tr><td colspan="6" class="empty">Aucune pièce ici 👌</td></tr>`;
 }
 function openPart(id){
   const p=PARTS.find(x=>x.id===id);if(!p)return;const s=STATUTS.find(x=>x.k===p.st);
@@ -786,9 +795,215 @@ function openPart(id){
       ${p.ebay?'<div>Publiée sur eBay<small>Worker de synchro</small></div>':''}
       `}${linked.map(o=>`<div>Vendue · commande ${o.id}<small>${o.client} · ${o.date.toLocaleDateString('fr-FR')}</small></div>`).join('')}
     </div></div>
-    <div class="actions">${p.edit?`<a class="btn primary" href="${p.edit}" target="_blank">✏️ Modifier dans WooCommerce</a>`:`<button class="btn primary" onclick="toast('✏️ Modification : sera envoyée sur le site et eBay')">✏️ Modifier</button>`}${p.link?`<a class="btn" href="${p.link}" target="_blank">🌐 Voir sur le site</a>`:''}<button class="btn" onclick="toast('🤖 Régénération IA de la fiche (démo)')">🤖 Réécrire la fiche</button><button class="btn" onclick="toast('🏷️ Étiquette UGS envoyée à l\\'imprimante (démo)')">🏷️ Étiquette</button></div>
+    <div class="actions"><button class="btn primary" onclick="openPieceForm(${p.id})">✏️ Modifier la pièce</button>${p.edit?`<a class="btn" href="${p.edit}" target="_blank">WooCommerce</a>`:''}${p.link?`<a class="btn" href="${p.link}" target="_blank">🌐 Voir sur le site</a>`:''}<button class="btn" onclick="toast('🤖 Régénération IA de la fiche (démo)')">🤖 Réécrire la fiche</button><button class="btn" onclick="toast('🏷️ Étiquette UGS envoyée à l\\'imprimante (démo)')">🏷️ Étiquette</button></div>
   </div>`;
   openDrawer();
+}
+
+/* =================== AJOUT / MODIFICATION D'UNE PIÈCE (repris de LsmxStock) =================== */
+const PROXY='https://lsmx-proxy.lsmx-pieces.workers.dev/?url=';
+const PCATS={
+  'Admission / Carburation':{id:444,subs:{'Boîte à air':448,'Boîtier injection':446,'Carburateur':445,'Filtre à air':447,"Pipe d'admission":449,'Pompe à essence':450,'Réservoir':451}},
+  'Carénages':{id:503,subs:{'Garde boue arrière':506,'Garde-boue avant':505,'Kit déco':511,'Kit plastique':504,'Ouïes de radiateur':508,'Plaque avant':507,'Plaques latérales':509,'Protège mains / radiateur / cadre / sabot moteur':510,'Selle et housse de selle':512}},
+  'Commandes / Poste de pilotage':{id:494,subs:{'Câbles (embrayage, gaz)':499,'Cocottes':498,'Guidon / mousse de guidon':495,'Leviers (embrayage / frein)':496,'Pédale de frein':500,'Poignées':497,'Repose-pieds':501,'Sélecteur':502}},
+  'Échappement':{id:452,subs:{'Bride / raccord':456,'Collecteur / échappement':455,'Ligne complète':454,'Ressorts échappement':457,'Silencieux':453}},
+  'Électricité':{id:475,subs:{'Batterie':477,'Capteurs':480,'CDI / ECU':478,'Démarreur':479,'Faisceau électrique':476}},
+  'Freinage':{id:469,subs:{'Disques':471,'Durites de frein':474,'Étriers':470,'Maître-cylindre':472,'Plaquettes':473}},
+  'Partie cycle':{id:458,subs:{'Biellettes':462,'Boucle arrière':461,'Bras oscillant':460,'Cadre':459,'Té de fourche / pontets':463}},
+  'Pièces moteur':{id:430,subs:{'Allumage (stator, rotor)':441,'Arbre à cames':435,'Bielles':437,'Boîte de vitesses':440,'Carter moteur':438,'Culasse':433,'Cylindre':431,'Embrayage':439,'Joints moteur':443,'Piston':432,'Pompe à eau':442,'Soupapes':434,'Vilebrequin':436}},
+  'Refroidissement':{id:513,subs:{'Durites':515,'Radiateur':514,"Vase d'expansion":516,'Ventilateur':517}},
+  'Roues':{id:487,subs:{'Jantes':490,'Moyeu':491,'Pneus':492,'Rayons':493,'Roue arrière':489,'Roue avant':488}},
+  'Suspension':{id:464,subs:{'Amortisseur arrière':466,'Fourche':465,'Pièces de suspension (bagues, joints, kit départ...)':467,'Ressorts':468}},
+  'Transmission':{id:481,subs:{'Chaîne':482,'Couronne':483,'Guide chaîne':486,'Kit chaîne':485,'Pignon':484}},
+  'Visserie / Divers':{id:518,subs:{'Axes moteur / axes bras oscillant / axes roues':520,'Entretoises':521,'Kits visseries':519}},
+};
+const PMARQUE_IDS={'KTM':72,'YAMAHA':71,'HONDA':67,'KAWASAKI':69,'SUZUKI':70,'HUSQVARNA':68,'GASGAS':275};
+const PMARQUES=['KTM','YAMAHA','HONDA','KAWASAKI','SUZUKI','HUSQVARNA','GASGAS','BETA','SHERCO','TM RACING','FANTIC','RIEJU','TRIUMPH'];
+const PETATS=[['Trés Bon','Très bon'],['Bon','Bon'],['Neuf','Neuf'],['Mauvais','Mauvais'],['À réparer','À réparer']];
+const PCOULEURS=['Aucune','Blanc','Noir','Gris','Rouge','Bleu','Vert','Orange','Jaune','Violet','Rose','Marron / Brun','Beige'];
+let PF=null;
+const pesc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function proxyPin(force){
+  let p='';try{p=localStorage.getItem('lsmx_proxy_pin')||''}catch(e){}
+  if(!p||force){p=(prompt("🔒 Code de l'appli LsmxStock (le même que sur l'ancienne appli, demandé une seule fois sur cet appareil) :")||'').trim();try{p?localStorage.setItem('lsmx_proxy_pin',p):localStorage.removeItem('lsmx_proxy_pin')}catch(e){}}
+  return p;
+}
+function pAnnee(deb,fin){const d=String(deb||'').trim(),f=String(fin||'').trim();if(d&&f&&d===f)return d;if(d&&f)return d+'-'+f;return d||f||''}
+function pAnnees(annee){if(!annee)return[];if(annee.includes('-')){const[a,b]=annee.split('-').map(x=>parseInt(x));if(!isNaN(a)&&!isNaN(b)&&b>=a&&b-a<=40){const l=[];for(let y=a;y<=b;y++)l.push(String(y));return l}return[annee]}return[annee]}
+function pCaract(d,annee,poidsStr){
+  const mod=[d.marque,d.modele,annee].filter(Boolean).join(' ');const orig=d.origine==='OUI'?"Pièce d'origine":'Pièce adaptable';
+  const L=[`<strong>Type de pièce :</strong> ${d.sousCat||''}`,`<strong>Marque :</strong> ${d.marque||''}`,`<strong>Modèle compatible :</strong> ${mod}`];
+  if(annee)L.push(`<strong>Année :</strong> ${annee}`);
+  L.push(`<strong>Catégorie principale :</strong> ${d.categorie||''}`,`<strong>Origine :</strong> ${orig}`);
+  if(d.marqueP&&d.marqueP!=='/')L.push(`<strong>Marque pièce :</strong> ${d.marqueP}`);
+  L.push(`<strong>Condition :</strong> Occasion`,`<strong>État :</strong> ${d.etat}`,`<strong>Fonctionnement :</strong> ${d.fonct}`);
+  if(d.couleur&&d.couleur!=='Aucune')L.push(`<strong>Couleur :</strong> ${d.couleur}`);
+  if(poidsStr)L.push(`<strong>Poids :</strong> ${poidsStr}`);
+  if(d.serie&&d.serie!=='/')L.push(`<strong>N° série pièce :</strong> ${d.serie}`);
+  return L.join('\n');
+}
+function pMeta(d,annee){const moto=/EXC|WR|WRF|KDX|TDR/i.test(d.modele||'')?'enduro':'cross';return `Pièce occasion : ${(d.sousCat||'').toLowerCase()} ${d.marque||''} ${d.modele||''}${annee?' '+annee:''}. État ${(d.etat||'bon état').toLowerCase()}, fonctionnelle. Pièce moto ${moto} testée. Expédition rapide depuis la France.`.substring(0,160)}
+function pAttrs(d,annee){const a=[];if(d.marques.length)a.push({id:4,name:'Marques',slug:'pa_marques',visible:true,variation:false,options:d.marques});if(d.modeles.length)a.push({id:2,name:'Modèles',slug:'pa_modeles',visible:true,variation:false,options:d.modeles});const y=pAnnees(annee);if(y.length)a.push({id:3,name:'Année',slug:'pa_annee',visible:true,variation:false,options:y});return a}
+function pCats(d){const c=[{id:36}];const o=PCATS[d.categorie];if(o){c.push({id:o.id});if(d.sousCat&&o.subs[d.sousCat])c.push({id:o.subs[d.sousCat]})}return c}
+
+async function pNextRef(){
+  const r=await wc('products?per_page=100&orderby=id&order=desc&status=any&_fields=sku');let mx=2600000;
+  r.j.forEach(p=>{const s=parseInt(p.sku);if(!isNaN(s)&&s>=2600001&&s<2700000)mx=Math.max(mx,s)});
+  PARTS.forEach(p=>{const s=parseInt(p.sku);if(!isNaN(s)&&s>=2600001&&s<2700000)mx=Math.max(mx,s)});
+  return String(mx+1);
+}
+function pCompress(file,maxPx=1600,q=.82){return new Promise(res=>{const u=URL.createObjectURL(file);const img=new Image();img.onload=()=>{try{const k=Math.min(1,maxPx/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);c.toBlob(b=>{URL.revokeObjectURL(u);res(b||file)},'image/jpeg',q)}catch(e){res(file)}};img.onerror=()=>res(file);img.src=u})}
+async function pUpload(files,titre){
+  const nom='lsmx_'+String(titre||'piece').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').slice(0,40);
+  const ids=new Array(files.length).fill(null);let next=0,done=0;
+  async function w(){while(next<files.length){const i=next++;try{const b=await pCompress(files[i]);const r=await fetch(LIVE.root+'wp/v2/media',{method:'POST',credentials:'same-origin',headers:{'X-WP-Nonce':LIVE.nonce,'Content-Disposition':`attachment; filename="${nom}_${i+1}.jpg"`,'Content-Type':'image/jpeg'},body:b});const j=await r.json();if(j&&j.id)ids[i]={id:j.id}}catch(e){console.warn('photo',e)}done++;toast(`📸 Photos ${done}/${files.length}`)}}
+  await Promise.all([w(),w()]);const ok=ids.filter(Boolean);if(ok.length<files.length)toast(`⚠️ ${files.length-ok.length} photo(s) non envoyée(s)`);return ok;
+}
+async function pIA(d,annee){
+  const y=pAnnees(annee);const has=!!annee&&y.length>0;const liste=y.join(' ');
+  const pin=proxyPin();if(!pin)throw new Error('code absent');
+  const prompt=`Tu es un rédacteur pour un site de vente de pièces moto occasion français.
+
+RÈGLE ABSOLUE : tu ne dois JAMAIS inventer, deviner ou compléter une information qui n'est pas fournie ci-dessous. Reformule uniquement ce qui est donné, de façon plus claire et professionnelle. Si une information est absente, floue ou incomplète, n'en parle pas.
+
+Pièce :
+- Nom : ${d.produit}
+- Marque(s) : ${d.marques.join(' / ')||'non précisée'}
+- Modèle(s) : ${d.modele||'non précisé'}
+- Année : ${annee||'non précisée'}
+- Catégorie : ${d.categorie||'non précisée'}
+- Sous-catégorie : ${d.sousCat||'non précisée'}
+- État : ${d.etat||'non précisé'}
+- Fonctionnement : ${d.fonct||'non précisé'}
+- Description brute fournie par le vendeur : ${d.desc||'(aucune description fournie)'}
+
+${has?`Une plage/année précise a été fournie : ${annee}. Termine impérativement la description par la phrase exacte : "Compatible avec les années : ${liste}".`:`Aucune année exploitable n'a été fournie. N'ajoute AUCUNE phrase ni mention sur des années compatibles.`}
+
+Génère UNIQUEMENT un JSON avec trois champs :
+1. "titre" : un titre court (max 60 caractères), basé uniquement sur les informations ci-dessus, sans invention.
+2. "description" : une reformulation professionnelle en 2-3 phrases de la description brute fournie par le vendeur, sans ajouter de caractéristique non mentionnée.${has?` Termine par : "Compatible avec les années : ${liste}".`:''}
+3. "meta" : une méta description de MAXIMUM 155 caractères, fidèle uniquement aux informations ci-dessus.
+
+Réponds UNIQUEMENT avec le JSON, sans texte avant ou après, sans balises markdown.`;
+  const r=await fetch(PROXY+encodeURIComponent('https://api.anthropic.com/v1/messages'),{method:'POST',headers:{'Content-Type':'application/json','X-LSMX-PIN':pin},body:JSON.stringify({model:'claude-sonnet-5',max_tokens:1000,messages:[{role:'user',content:prompt}]})});
+  if(r.status===401){try{localStorage.removeItem('lsmx_proxy_pin')}catch(e){}throw new Error('code incorrect')}
+  const j=await r.json();const t=(j.content&&j.content[0]&&j.content[0].text||'').trim().replace(/^```json\s*/i,'').replace(/^```\s*/,'').replace(/```\s*$/,'').trim();
+  return JSON.parse(t);
+}
+
+/* ---- formulaire ---- */
+const psel=(id,label,opts,val,extra='')=>`<label style="display:block"><small class="pfl">${label}</small><select id="${id}" ${extra} class="pfi">${opts.map(o=>{const[v,l]=Array.isArray(o)?o:[o,o];return `<option value="${pesc(v)}" ${String(v)===String(val??'')?'selected':''}>${pesc(l)}</option>`}).join('')}</select></label>`;
+const pinp=(id,label,val,type='text',extra='')=>`<label style="display:block"><small class="pfl">${label}</small><input id="${id}" type="${type}" value="${pesc(val)}" ${extra} class="pfi"></label>`;
+
+async function openPieceForm(id){
+  if(!LIVE){toast('Disponible seulement sur le vrai Hub');return}
+  PF={mode:id?'edit':'add',id:id||null,marques:[],modeles:[],photos:[],existing:[],log:[],v:{}};
+  if(id){
+    $('#drawer').innerHTML='<div class="dr-body" style="padding:30px">Chargement de la fiche…</div>';openDrawer();
+    try{
+      const p=(await wc('products/'+id)).j;
+      const cats=(p.categories||[]).map(c=>c.id);let categorie='',sousCat='';
+      for(const[k,o]of Object.entries(PCATS)){if(cats.includes(o.id)){categorie=k;for(const[s,sid]of Object.entries(o.subs))if(cats.includes(sid))sousCat=s}}
+      const at=n=>((p.attributes||[]).find(a=>norm(a.name).startsWith(n))||{}).options||[];
+      const ys=at('ann').map(x=>parseInt(x)).filter(x=>!isNaN(x)).sort((a,b)=>a-b);
+      const mk=k=>meta(p,k)||'';
+      let log=[];try{const l=meta(p,'_lsmx_log');log=l?(typeof l==='string'?JSON.parse(l):l):[]}catch(e){}
+      const marques=at('marq').map(x=>x.toUpperCase());
+      PF.keepCats=categorie?[]:cats.filter(x=>x!==36);PF.marques=marques.slice(1);PF.modeles=at('mod');PF.existing=(p.images||[]).map(i=>({id:i.id,src:i.src}));PF.log=Array.isArray(log)?log:[];
+      PF.v={produit:p.name,vente:p.regular_price||p.price,categorie,sousCat,marque:marques[0]||'',anneeDeb:ys[0]||'',anneeFin:ys.length?ys[ys.length-1]:'',
+        etat:mk('etat_du_produit')||'Trés Bon',fonct:'Fonctionnelle',poids:p.weight||'',quantite:p.stock_quantity??1,
+        achat:mk('lsmx_prix_achat'),empl:mk('lsmx_emplacement'),note:mk('lsmx_note'),origine:mk('lsmx_origine')||'OUI',marqueP:mk('lsmx_marque_piece'),couleur:mk('lsmx_couleur')||'Aucune',
+        serie:mk('lsmx_num_serie'),statut:p.status!=='publish'?'Réservé':(p.stock_status==='outofstock'||p.stock_quantity===0)?'Vendue':'En vente',
+        desc:(p.description||'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'').trim(),sku:p.sku,permalink:p.permalink};
+      const fc=(mk('caracteristiques_techniques').match(/Fonctionnement :<\/strong>\s*([^\n<]+)/)||[])[1];if(fc)PF.v.fonct=/non/i.test(fc)?'Non-fonctionnelle':'Fonctionnelle';PF.v0desc=PF.v.desc;
+    }catch(e){$('#drawer').innerHTML=`<div class="dr-body" style="padding:30px">Impossible de charger la fiche : ${pesc(e.message)}</div>`;return}
+  }else{
+    PF.v={etat:'Trés Bon',fonct:'Fonctionnelle',quantite:1,origine:'OUI',couleur:'Aucune',statut:'En vente',achat:(CREG&&CREG.data&&CREG.data.coutDefaut)||9};
+    pNextRef().then(r=>{PF.v.sku=r;const el=$('#pfRef');if(el)el.textContent=r}).catch(()=>{const el=$('#pfRef');if(el)el.textContent='⚠️ indisponible'});
+  }
+  pfRender();openDrawer();
+}
+function pfCollect(){if(!$('#pf-produit'))return;const g=k=>{const el=$('#pf-'+k);return el?el.value:''};
+  ['produit','vente','categorie','sousCat','marque','anneeDeb','anneeFin','etat','fonct','poids','quantite','achat','empl','note','origine','marqueP','couleur','serie','statut','desc'].forEach(k=>PF.v[k]=g(k));}
+function pfRender(){
+  const v=PF.v;const subs=v.categorie&&PCATS[v.categorie]?Object.keys(PCATS[v.categorie].subs):[];
+  const photosH=PF.existing.map((p,i)=>`<div class="pfph" style="background-image:url('${p.src}')"><b onclick="pfDelEx(${i})">✕</b>${i===0?'<i>principale</i>':''}</div>`).join('')+
+    PF.photos.map((f,i)=>`<div class="pfph" style="background-image:url('${f.url}')"><b onclick="pfDelNew(${i})">✕</b>${!PF.existing.length&&i===0?'<i>principale</i>':'<i class="n">nouvelle</i>'}</div>`).join('');
+  $('#drawer').innerHTML=`<div class="dr-head"><div class="thumb" style="width:52px;height:52px;font-size:26px">${PF.mode==='add'?'📸':'✏️'}</div><div><div class="mono" style="color:var(--mute)">UGS <span id="pfRef">${pesc(v.sku||'…')}</span></div><h1 style="font-size:28px">${PF.mode==='add'?'Nouvelle pièce':'Modifier la pièce'}</h1></div><button class="x" onclick="closeDrawer()">×</button></div>
+  <div class="dr-body pf">
+    <div class="sec" style="margin-top:0"><h2>Photos</h2>
+      <div class="pfphotos">${photosH}<label class="pfph add">📷<input type="file" accept="image/*" capture="environment" multiple onchange="pfAddPhotos(this)" hidden><small>Prendre</small></label><label class="pfph add">🖼️<input type="file" accept="image/*" multiple onchange="pfAddPhotos(this)" hidden><small>Galerie</small></label></div>
+      <small style="color:var(--mute)">La 1re photo est la photo principale. Elles sont réduites automatiquement avant l'envoi.</small></div>
+    ${pinp('pf-produit','Produit / pièce *',v.produit,'text','placeholder="Ex : Échappement KTM 125 SX 2020"')}
+    <div class="pfg">${psel('pf-categorie','Catégorie *',[['','— Choisir —'],...Object.keys(PCATS)],v.categorie,'onchange="pfCollect();PF.v.sousCat=\'\';pfRender()"')}${psel('pf-sousCat','Sous-catégorie',[['',subs.length?'— Choisir —':"— Catégorie d'abord —"],...subs],v.sousCat)}</div>
+    <div class="pfg">${psel('pf-marque','Marque *',[['','— Choisir —'],...PMARQUES],v.marque,'onchange="pfCollect();PF.marques=PF.marques.filter(m=>m!==PF.v.marque);pfRender()"')}
+      <label style="display:block"><small class="pfl">Modèle(s)</small><div style="display:flex;gap:6px"><input id="pfModele" class="pfi" placeholder="Ex : 125 SX puis Entrée" onkeydown="if(event.key==='Enter'){event.preventDefault();pfAddModele()}"><button class="btn sm" onclick="pfAddModele()">＋</button></div></label></div>
+    <div class="pfchips">${PF.modeles.map((m,i)=>`<span class="pfchip">${pesc(m)}<b onclick="pfCollect();PF.modeles.splice(${i},1);pfRender()">✕</b></span>`).join('')}</div>
+    <div><small class="pfl">Autres marques compatibles</small><div class="pfchips">${PMARQUES.filter(m=>m!==v.marque).map(m=>`<span class="pfpill ${PF.marques.includes(m)?'on':''}" onclick="pfCollect();pfTogMarque('${m}')">${m}</span>`).join('')}</div></div>
+    <div class="pfg">${pinp('pf-anneeDeb','Année début',v.anneeDeb,'number','min="1970" max="2035" placeholder="2020"')}${pinp('pf-anneeFin','Année fin',v.anneeFin,'number','min="1970" max="2035" placeholder="2023"')}</div>
+    <div class="pfg">${psel('pf-etat','État général',PETATS,v.etat)}${psel('pf-fonct','Fonctionnement',['Fonctionnelle','Non-fonctionnelle'],v.fonct)}</div>
+    <div class="pfg">${pinp('pf-vente','Prix de vente (€) *',v.vente,'number','min="0" step="0.01"')}${pinp('pf-achat',"Prix d'achat (€)",v.achat,'number','min="0" step="0.01"')}</div>
+    <div class="pfg">${pinp('pf-poids','Poids (kg)',v.poids,'number','min="0" step="0.1" placeholder="Ex : 3"')}${pinp('pf-quantite','Quantité',v.quantite,'number','min="0"')}</div>
+    <div class="pfg">${pinp('pf-empl','Emplacement',v.empl,'text','placeholder="Ex : A1"')}${psel('pf-statut','Statut',['En vente','Réservé','Vendue'],v.statut)}</div>
+    <div class="pfg">${psel('pf-origine',"Pièce d'origine",['OUI','NON'],v.origine)}${pinp('pf-marqueP','Marque pièce',v.marqueP,'text','placeholder="Ex : OEM"')}</div>
+    <div class="pfg">${psel('pf-couleur','Couleur',PCOULEURS,v.couleur)}${pinp('pf-serie','N° série / réf. constructeur',v.serie,'text','placeholder="Optionnel"')}</div>
+    <div class="pfg">${psel('pf-note','Note /10',[['','—'],...[1,2,3,4,5,6,7,8,9,10].map(String)],v.note)}<div></div></div>
+    <label style="display:block"><small class="pfl">Description ${PF.mode==='add'?"(l'IA la reformule sans rien inventer)":''}</small><textarea id="pf-desc" rows="4" class="pfi" placeholder="État détaillé, remarques, défauts…">${pesc(v.desc)}</textarea></label>
+    ${PF.mode==='edit'?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pfIA"> <span>Réécrire titre SEO, description et méta avec l'IA</span></label>`:''}
+    <div class="actions"><button class="btn primary" id="pfBtn" onclick="pfSave()">${PF.mode==='add'?'🚀 Publier sur le site (+ eBay auto)':'💾 Enregistrer (site + eBay)'}</button>${v.permalink?`<a class="btn" href="${v.permalink}" target="_blank">🌐 Voir sur le site</a>`:''}<button class="btn" onclick="closeDrawer()">Annuler</button></div>
+    ${PF.log.length?`<div class="sec"><h2>Historique</h2><div class="tl">${PF.log.slice().reverse().map(l=>`<div>${pesc(l.action||'')}<small>${pesc(l.user||'')} · ${pesc((l.date||'').replace('T',' ').slice(0,16))}</small></div>`).join('')}</div></div>`:''}
+  </div>`;
+}
+function pfAddModele(){pfCollect();const el=$('#pfModele');const v=(el.value||'').trim().replace(/\s+/g,' ');if(!v)return;if(!PF.modeles.some(x=>x.toUpperCase()===v.toUpperCase()))PF.modeles.push(v);pfRender();setTimeout(()=>$('#pfModele')&&$('#pfModele').focus(),0)}
+function pfTogMarque(m){const i=PF.marques.indexOf(m);i>=0?PF.marques.splice(i,1):PF.marques.push(m);pfRender()}
+function pfAddPhotos(inp){pfCollect();[...inp.files].forEach(f=>PF.photos.push({file:f,url:URL.createObjectURL(f)}));pfRender()}
+function pfDelNew(i){pfCollect();PF.photos.splice(i,1);pfRender()}
+function pfDelEx(i){pfCollect();PF.existing.splice(i,1);pfRender()}
+
+async function pfSave(){
+  pfCollect();const v=PF.v;const enCours=($('#pfModele')&&$('#pfModele').value||'').trim();if(enCours&&!PF.modeles.some(x=>x.toUpperCase()===enCours.toUpperCase()))PF.modeles.push(enCours);
+  if(!v.produit.trim())return toast('❌ Nom de la pièce obligatoire');if(!v.vente)return toast('❌ Prix de vente obligatoire');if(!v.categorie)return toast('❌ Catégorie obligatoire');if(!v.marque)return toast('❌ Marque obligatoire');
+  const btn=$('#pfBtn');btn.disabled=true;btn.textContent='⏳ Enregistrement…';
+  try{
+    const d={...v,produit:v.produit.trim(),marques:[v.marque,...PF.marques].filter((m,i,a)=>m&&a.indexOf(m)===i),modeles:PF.modeles.slice()};d.modele=d.modeles.join(', ');
+    const annee=pAnnee(d.anneeDeb,d.anneeFin);const poids=parseFloat(d.poids)||0;
+    const poidsStr=poids>0?`${poids} kg — ${poids<=5?'Petit colis':poids<=15?'Moyen colis':'Grand colis'}`:'';
+    const dims=poids<=5?{length:'30',width:'20',height:'15'}:poids<=15?{length:'50',width:'40',height:'30'}:{length:'80',width:'60',height:'50'};
+    const status=d.statut==='Réservé'?'draft':'publish';
+    if(PF.mode==='add'){btn.textContent='⏳ Référence…';d.sku=await pNextRef();$('#pfRef').textContent=d.sku}
+    const photosP=PF.photos.length?pUpload(PF.photos.map(x=>x.file),d.produit):Promise.resolve([]);
+    let desc=d.desc,metaD=pMeta(d,annee),titre=`${d.sousCat||d.produit} ${d.marque} ${d.modele} ${annee} — Occasion`.replace(/\s+/g,' ').trim();
+    const ia=PF.mode==='add'||($('#pfIA')&&$('#pfIA').checked);
+    if(ia){btn.textContent="✍️ L'IA rédige…";try{const r=await pIA(d,annee);if(r.description)desc=r.description;if(r.meta)metaD=r.meta.substring(0,160);if(r.titre)titre=r.titre}catch(e){toast("⚠️ IA indisponible ("+e.message+"), description d'origine gardée")}}
+    const log=[...PF.log,{user:PROFILE||'',action:PF.mode==='add'?'Créée (Hub)':'Modifiée (Hub)',date:new Date().toISOString()}].slice(-20);
+    const metaData=[
+      {key:'etat_du_produit',value:d.etat},{key:'_etat_du_produit',value:'field_69cb7bf00403c'},
+      {key:'caracteristiques_techniques',value:pCaract(d,annee,poidsStr)},{key:'_caracteristiques_techniques',value:'field_67a3426217c58'},
+      {key:'lsmx_sous_cat',value:d.sousCat||''},{key:'lsmx_origine',value:d.origine||''},{key:'lsmx_marque_piece',value:d.marqueP||''},{key:'lsmx_couleur',value:d.couleur||''},
+      {key:'lsmx_num_serie',value:d.serie||''},{key:'lsmx_prix_achat',value:d.achat||''},{key:'lsmx_emplacement',value:d.empl||''},{key:'lsmx_note',value:d.note||''},
+      {key:'_lsmx_log',value:JSON.stringify(log)}];
+    if(ia)metaData.push({key:'_seopress_titles_desc',value:metaD},{key:'_seopress_titles_title',value:titre});
+    const payload={name:d.produit,regular_price:String(d.vente),status,weight:String(poids||''),dimensions:dims,manage_stock:true,
+      stock_quantity:d.statut==='Vendue'?0:(parseInt(d.quantite)||1),stock_status:d.statut==='Vendue'?'outofstock':'instock',
+      categories:(()=>{const c=pCats(d);(PF.keepCats||[]).forEach(id=>{if(!c.some(x=>x.id===id))c.push({id})});return c})(),attributes:pAttrs(d,annee),brands:d.marques.map(m=>PMARQUE_IDS[m]).filter(Boolean).map(id=>({id})),meta_data:metaData};
+    if(PF.mode==='add'||ia||d.desc!==(PF.v0desc??d.desc))payload.description=`<p>${pesc(desc).replace(/\n/g,'<br>')}</p>`;
+    if(PF.mode==='add'){
+      Object.assign(payload,{type:'simple',catalog_visibility:'visible',sku:d.sku});
+      payload.meta_data.push({key:'_seopress_analysis_target_kw',value:[`${d.sousCat} ${d.marque} ${d.modele}`,`${d.sousCat} occasion`,`${d.marque} ${d.modele} occasion`,`pièce ${d.marque} occasion`,`${d.marque} ${annee}`,`${d.sousCat} moto cross`,`${d.sousCat} ${d.marque}`,'pièce moto occasion',`${d.modele} ${annee}`,`${d.marque} pièce détachée`,`${d.sousCat} pas cher`,'moto cross occasion France',`${d.categorie} ${d.marque}`].map(s=>s.trim()).filter(Boolean).join(', ')},
+        {key:'_seopress_redirections_type',value:'301'},{key:'_seopress_redirections_logged_status',value:'both'},{key:'_seopress_robots_primary_cat',value:'none'});
+    }
+    btn.textContent='📸 Photos…';const newImgs=await photosP;
+    if(PF.mode==='add'){if(newImgs.length)payload.images=newImgs}
+    else payload.images=[...PF.existing.map(x=>({id:x.id})),...newImgs];
+    btn.textContent='💾 Envoi au site…';
+    const url=LIVE.root+'wc/v3/products'+(PF.mode==='edit'?'/'+PF.id:'');
+    const r=await fetch(url,{method:PF.mode==='edit'?'PUT':'POST',credentials:'same-origin',headers:{'X-WP-Nonce':LIVE.nonce,'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();if(!r.ok||!j.id)throw new Error(j.message||('erreur '+r.status));
+    const np=mapProduct(j);const k=PARTS.findIndex(x=>x.id===j.id);if(k>=0)PARTS[k]=np;else PARTS.unshift(np);
+    toast(PF.mode==='add'?`✅ « ${d.produit} » publiée (UGS ${d.sku})${status==='publish'?' · eBay suivra automatiquement':''}`:'✅ Pièce mise à jour sur le site'+(np.ebayId?' · eBay suivra automatiquement':''));
+    closeDrawer();if(typeof renderParts==='function')renderParts();
+  }catch(e){toast('❌ '+e.message);btn.disabled=false;btn.textContent=PF.mode==='add'?'🚀 Réessayer':'💾 Réessayer'}
 }
 
 /* =================== COMMANDES =================== */
