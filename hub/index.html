@@ -321,7 +321,7 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--mute);
         <button class="btn primary" onclick="LIVE?editLot():toast('📦 Démo')">＋ Nouvel achat</button></div>
       <div class="grid three" id="suppliers" style="margin-bottom:20px"></div>
       <h2>Achats & arrivages</h2>
-      <table class="tbl"><thead><tr><th>Lot</th><th>Statut</th><th>Coût</th><th>Pièces</th><th>Valeur revente</th><th>Date</th></tr></thead><tbody id="sbody"></tbody></table>
+      <table class="tbl"><thead><tr><th>Lot</th><th>Statut</th><th>Coût</th><th>Pièces</th><th>Vendu</th><th>Date</th></tr></thead><tbody id="sbody"></tbody></table>
     </section>
 
     <!-- STATS -->
@@ -338,7 +338,7 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--mute);
 
     <!-- CHIFFRES -->
     <section class="page" id="p-chiffres">
-      <div class="head"><div><h1>Chiffres</h1><p class="sub">Site et eBay, ensemble et séparés : ce qui rentre, ce qui sort, ce qui reste.</p></div><button class="btn" onclick="FIN.loaded=false;renderFin();loadFin().then(renderFin).catch(e=>{FIN.err=e.message;renderFin()})">🔄 Actualiser</button></div>
+      <div class="head"><div><h1>Chiffres</h1><p class="sub">Site et eBay, ensemble et séparés : ce qui rentre, ce qui sort, ce qui reste.</p></div><button class="btn" onclick="FIN.loaded=false;renderFin();loadFin().then(()=>{renderFin();renderSup()}).catch(e=>{FIN.err=e.message;renderFin()})">🔄 Actualiser</button></div>
       <div class="tabs" id="finPer"></div>
       <div id="finBody"></div>
     </section>
@@ -1156,10 +1156,31 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 async function loadSup(){try{const j=await hubApi('store/fournisseurs');SUPDATA=Object.assign({suppliers:[],lots:[]},j.data||{});SUPVER=j.version||0}catch(e){console.warn(e)}}
 async function saveSup(){try{const j=await hubApi('store/fournisseurs',{data:SUPDATA,version:SUPVER});SUPVER=j.version;toast('✅ Enregistré');return true}
   catch(e){toast('⚠️ '+e.message);await loadSup();renderSup();return false}}
-function lotParts(l){const a=+l.skuFrom,b=+(l.skuTo||l.skuFrom);if(!a)return[];return PARTS.filter(p=>{const s=+p.sku;return s>=a&&s<=b})}
-function lotStats(l){const ps=lotParts(l);const sold=ps.filter(p=>p.st==='vendu');const ca=sold.reduce((s,p)=>s+p.price,0),stock=ps.filter(p=>p.st!=='vendu').reduce((s,p)=>s+p.price,0);
+/* UGS d'un lot : liste libre (« 2600452, 2600460-2600475 ; 2601003 »), tranches autorisées */
+function lotSkuText(l){return (l.skus!=null&&l.skus!=='')?l.skus:(l.skuFrom?l.skuFrom+(l.skuTo&&l.skuTo!==l.skuFrom?'-'+l.skuTo:''):'')}
+function lotMatcher(txt){const t=String(txt||'').replace(/(\d)\s*(?:-|–|→|>|\bà\b)\s*(\d)/g,'$1-$2');const ex=new Set(),rg=[];
+  t.split(/[\s,;\/]+/).filter(Boolean).forEach(k=>{const m=k.match(/^(\d+)-(\d+)$/);if(m){const a=+m[1],b=+m[2];rg.push([Math.min(a,b),Math.max(a,b)])}else ex.add(k.toUpperCase())});
+  const f=sku=>{const s=String(sku||'').trim().toUpperCase();if(!s)return false;if(ex.has(s))return true;if(/^\d+$/.test(s)){const n=+s;return rg.some(([a,b])=>n>=a&&n<=b)}return false};
+  f.empty=!ex.size&&!rg.length;return f}
+function lotParts(l){const m=lotMatcher(lotSkuText(l));if(m.empty)return[];return PARTS.filter(p=>m(p.sku))}
+/* Ventes réelles (site + eBay) des pièces du lot : prix payé par le client pour la pièce, hors frais de port, remboursements déduits */
+function lotSales(l){const m=lotMatcher(lotSkuText(l));if(m.empty||!FIN.loaded||!FIN.rows.length)return null;const out=[];
+  FIN.rows.forEach(r=>{if(r.full)return;const its=r.items.filter(i=>m(i.sku));if(!its.length)return;
+    const k=r.enc>0&&r.remb>0?Math.max(0,1-r.remb/r.enc):1; // remboursement partiel réparti au prorata
+    its.forEach(i=>out.push({date:r.date,ch:r.ch,ref:r.ref,link:r.link,sku:String(i.sku),name:i.name,qty:+i.qty||1,amt:r2((+i.price||0)*k),remb:k<1}))});
+  return out.sort((a,b)=>b.date-a.date)}
+function lotStats(l){const ps=lotParts(l);const sales=lotSales(l);
   const def=+((typeof CREG!=='undefined'&&CREG&&CREG.data&&CREG.data.coutDefaut)||9);const est=!(+l.cout);const cout=est?r2(def*ps.length):+l.cout;
-  return{n:ps.length,sold:sold.length,ca,stock,cout,est,pct:cout?Math.round(ca/cout*100):0,profit:ca-cout}}
+  const stock=ps.filter(p=>p.st!=='vendu').reduce((s,p)=>s+p.price,0);
+  let caReel=0,caEst=0,nReel=0,nEst=0,manq=[];
+  if(sales){caReel=r2(sales.reduce((a,x)=>a+x.amt,0));nReel=sales.reduce((a,x)=>a+x.qty,0);const seen=new Set(sales.map(x=>x.sku.toUpperCase()));
+    manq=ps.filter(p=>p.st==='vendu'&&!seen.has(String(p.sku).toUpperCase()));nEst=manq.length;caEst=r2(manq.reduce((a,p)=>a+p.price,0))}
+  else{manq=ps.filter(p=>p.st==='vendu');nEst=manq.length;caEst=r2(manq.reduce((a,p)=>a+p.price,0))}
+  const ca=r2(caReel+caEst);
+  return{n:ps.length,sold:nReel+nEst,ca,caReel,caEst,nReel,nEst,manq,sales:sales||[],loading:!sales&&!FIN.loaded,stock,cout,est,pct:cout?Math.round(ca/cout*100):0,profit:ca-cout}}
+function lotOverlap(l){const mine=lotParts(l);if(!mine.length)return[];return SUPDATA.lots.filter(o=>o.id!==l.id).map(o=>{const m=lotMatcher(lotSkuText(o));if(m.empty)return null;const c=mine.filter(p=>m(p.sku)).length;return c?{nom:o.nom,c}:null}).filter(Boolean)}
+function lotSkuPreview(){const el=$('#lSkuInfo');if(!el)return;const m=lotMatcher($('#lSkus').value);if(m.empty){el.textContent='';return}
+  const ps=PARTS.filter(p=>m(p.sku));el.innerHTML=`<b style="color:var(--txt)">${ps.length}</b> pièce${ps.length>1?'s':''} trouvée${ps.length>1?'s':''} dans le stock · ${ps.filter(p=>p.st==='vendu').length} vendue${ps.filter(p=>p.st==='vendu').length>1?'s':''}`}
 function renderSupLive(){
   $('#supDemo')&&$('#supDemo').remove();
   const S=SUPDATA.suppliers,L=SUPDATA.lots;
@@ -1168,9 +1189,9 @@ function renderSupLive(){
     <div style="display:flex;gap:14px;margin-top:14px;font-size:13px;color:var(--mute);flex-wrap:wrap"><span><b style="color:var(--txt)">${ls.length}</b> lot${ls.length>1?'s':''}</span><span>acheté <b style="color:var(--txt)">${eur(cout)}</b></span><span>vendu <b style="color:var(--green)">${eur(ca)}</b></span></div></div>`}).join(''):'')+
     `<div class="card" style="cursor:pointer;display:grid;place-items:center;border-style:dashed;min-height:110px" onclick="editSup()"><b style="color:var(--mute)">＋ Ajouter un fournisseur</b></div>`;
   $('#sbody').innerHTML=L.length?L.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(l=>{const s=S.find(x=>x.id===l.sup);const st=LOT_ST.find(x=>x[0]===l.statut)||LOT_ST[3];const x=lotStats(l);
-    return `<tr class="row" onclick="editLot('${l.id}')"><td><div class="cell-main"><div class="thumb">📦</div><div><b>${l.nom}</b><small>${s?s.nom:'—'}${l.skuFrom?` · UGS ${l.skuFrom}${l.skuTo?'→'+l.skuTo:''}`:''}</small></div></div></td>
-    <td><span class="badge ${st[2]}">${st[1]}</span></td><td>${eur(x.cout)}${x.est&&x.n?' <small style="color:var(--amber)">auto</small>':''}</td><td>${x.n||l.nb||'—'}${x.n?` <small style="color:var(--mute)">(${x.sold} vendues)</small>`:''}</td>
-    <td>${x.n?`<b style="color:${x.profit>=0?'var(--green)':'var(--txt)'}">${eur(x.ca)}</b> <small style="color:var(--mute)">${x.pct}% du coût</small><div style="height:6px;background:var(--panel2);border-radius:4px;margin-top:5px;width:120px"><div style="height:100%;width:${Math.min(100,x.pct)}%;background:${x.pct>=100?'var(--green)':'var(--grad)'};border-radius:4px"></div></div>`:'<small style="color:var(--mute)">lie des UGS pour suivre</small>'}</td>
+    return `<tr class="row" onclick="editLot('${l.id}')"><td><div class="cell-main"><div class="thumb">📦</div><div><b>${l.nom}</b><small>${s?s.nom:'—'}${lotSkuText(l)?` · UGS ${(t=>t.length>40?t.slice(0,40)+'…':t)(lotSkuText(l))}`:''}</small></div></div></td>
+    <td><span class="badge ${st[2]}">${st[1]}</span></td><td>${eur(x.cout)}${x.est&&x.n?' <small style="color:var(--amber)">auto</small>':''}</td><td>${x.n||l.nb||'—'}${x.n?` <small style="color:var(--mute)">(${x.sold} vendue${x.sold>1?'s':''})</small>`:''}</td>
+    <td>${x.n?`<b style="color:${x.profit>=0?'var(--green)':'var(--txt)'}">${eur(x.ca)}</b> <small style="color:var(--mute)">${x.pct}% du coût</small>${x.caEst?`<small style="display:block;color:var(--amber)">dont ${eur(x.caEst)} au prix affiché</small>`:''}${x.loading?'<small style="display:block;color:var(--mute)">ventes réelles en chargement…</small>':''}<div style="height:6px;background:var(--panel2);border-radius:4px;margin-top:5px;width:120px"><div style="height:100%;width:${Math.min(100,x.pct)}%;background:${x.pct>=100?'var(--green)':'var(--grad)'};border-radius:4px"></div></div>`:'<small style="color:var(--mute)">lie des UGS pour suivre</small>'}</td>
     <td>${l.date?new Date(l.date).toLocaleDateString('fr-FR'):'—'}</td></tr>`}).join(''):`<tr><td colspan="6" class="empty">Aucun lot pour l'instant : clique sur « ＋ Nouvel achat »</td></tr>`;
 }
 const inp=(id,label,val,type='text',extra='')=>`<label style="display:block"><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">${label}</small><input id="${id}" type="${type}" value="${(val??'').toString().replace(/"/g,'&quot;')}" ${extra} style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;outline:none"></label>`;
@@ -1187,20 +1208,23 @@ function editLot(id){const l=SUPDATA.lots.find(x=>x.id===id)||{statut:'rentre',d
   if(!SUPDATA.suppliers.length){toast('Ajoute d\'abord un fournisseur');return editSup()}
   $('#drawer').innerHTML=`<div class="dr-head"><div class="thumb" style="width:52px;height:52px;font-size:26px">📦</div><div><h1 style="font-size:30px">${id?l.nom:'Nouvel achat'}</h1></div><button class="x" onclick="closeDrawer()">×</button></div>
   <div class="dr-body">
-   ${x&&x.n?`<div class="margin"><div><small>Coût du lot${x.est?' (auto : 9 € × '+x.n+')':''}</small><b>${eur(x.cout)}</b></div><div><small>Déjà vendu</small><b style="color:var(--green)">${eur(x.ca)}</b></div><div><small>Reste en stock</small><b>${eur(x.stock)}</b></div></div>
-   <div style="color:var(--mute);font-size:14px">${x.n} pièces liées · ${x.sold} vendues · ${x.profit>=0?`<b style="color:var(--green)">lot rentabilisé, +${eur(x.profit)}</b>`:`encore ${eur(-x.profit)} à vendre pour rentabiliser`}</div>`:''}
+   ${x&&x.n?`<div class="margin"><div><small>Coût du lot${x.est?' (auto : 9 € × '+x.n+')':''}</small><b>${eur(x.cout)}</b></div><div><small>Déjà vendu</small><b style="color:var(--green)">${eur2(x.ca)}</b></div><div><small>Reste en stock</small><b>${eur(x.stock)}</b></div></div>
+   <div style="color:var(--mute);font-size:14px">${x.n} pièces liées · ${x.sold} vendues · ${x.profit>=0?`<b style="color:var(--green)">lot rentabilisé, +${eur(x.profit)}</b>`:`encore ${eur(-x.profit)} à vendre pour rentabiliser`}</div>
+   <div style="color:var(--mute);font-size:13px;line-height:1.5">${x.loading?'Ventes réelles en cours de chargement…':`<b style="color:var(--txt)">${eur2(x.caReel)}</b> réellement payés par les clients (${x.nReel} vente${x.nReel>1?'s':''} site + eBay, sans les frais de port, remboursements déduits)`}${x.nEst?`<br><span style="color:var(--amber)">+ ${eur2(x.caEst)} au prix affiché pour ${x.nEst} pièce${x.nEst>1?'s':''} en rupture dont la vente n'est pas retrouvée (vente eBay avant le 10/08/2026, vente hors site, ou pièce retirée)</span>`:''}</div>`:''}
+   ${id&&lotOverlap(l).length?`<div class="alert" style="margin:0">⚠️ <span>Des UGS de ce lot sont aussi dans : ${lotOverlap(l).map(o=>`<b>${o.nom}</b> (${o.c})`).join(', ')}. Ces ventes sont comptées dans les deux lots.</span></div>`:''}
    ${inp('lNom','Nom du lot',l.nom,'text','placeholder="ex : KX450F 2020 accidentée"')}
    <label><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">Fournisseur</small><select id="lSup" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px">${SUPDATA.suppliers.map(s=>`<option value="${s.id}" ${s.id===l.sup?'selected':''}>${s.nom}</option>`).join('')}</select></label>
    <label><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">Statut</small><select id="lSt" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px">${LOT_ST.map(s=>`<option value="${s[0]}" ${s[0]===l.statut?'selected':''}>${s[1]}</option>`).join('')}</select></label>
    <div class="kv" style="grid-template-columns:1fr 1fr">${inp('lCout','Prix payé (€) · vide = 9 € × nb de pièces',l.cout||'','number','min="0" step="1" placeholder="auto"')}${inp('lDate','Date d\'achat',l.date,'date')}</div>
-   <div class="kv" style="grid-template-columns:1fr 1fr">${inp('lFrom','1re UGS du lot',l.skuFrom,'number','placeholder="ex : 2601100"')}${inp('lTo','Dernière UGS',l.skuTo,'number','placeholder="ex : 2601140"')}</div>
-   <div style="font-size:13px;color:var(--mute);margin-top:-8px">Les pièces dont l'UGS est entre ces deux numéros sont rattachées au lot : le Hub calcule tout seul ce qui est vendu et ce qu'il reste.</div>
+   <label><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">UGS du lot</small><textarea id="lSkus" oninput="lotSkuPreview()" placeholder="ex : 2600452, 2600460, 2601003&#10;ou une tranche : 2601100-2601140" style="width:100%;height:90px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;outline:none;font-family:inherit">${lotSkuText(l).replace(/</g,'&lt;')}</textarea></label>
+   <div style="font-size:13px;color:var(--mute);margin-top:-8px">Colle les UGS une par une (virgule, espace ou retour à la ligne). Tu peux aussi mettre une tranche « 2601100-2601140 » si les numéros se suivent. <span id="lSkuInfo"></span></div>
    <label><small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);font-weight:700;margin-bottom:4px">Notes</small><textarea id="lNote" style="width:100%;height:70px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;outline:none">${l.note||''}</textarea></label>
    <div class="actions"><button class="btn primary" onclick="saveLotForm('${id||''}')">💾 Enregistrer</button>${id?`<button class="btn" onclick="delLot('${id}')">🗑️ Supprimer</button>`:''}</div>
+   ${x&&x.sales.length?`<div class="sec"><h2>Ventes du lot</h2><div style="overflow:auto"><table class="tbl" style="font-size:13px"><thead><tr><th>Date</th><th>Canal</th><th>Pièce</th><th>UGS</th><th>Payé</th></tr></thead><tbody>${x.sales.map(v=>`<tr><td>${v.date.toLocaleDateString('fr-FR')}</td><td><a href="${v.link}" target="_blank" style="color:var(--orange)">${v.ch==='site'?'Site '+v.ref:'eBay'}</a></td><td>${v.name}${v.qty>1?' ×'+v.qty:''}</td><td class="mono">${v.sku}</td><td><b>${eur2(v.amt)}</b>${v.remb?'<small style="display:block;color:var(--amber)">rembours. partiel</small>':''}</td></tr>`).join('')}</tbody></table></div></div>`:''}
    ${x&&x.n?`<div class="sec"><h2>Pièces du lot</h2><div style="display:flex;flex-direction:column;gap:8px">${lotParts(l).slice(0,40).map(partRow).join('')}</div></div>`:''}
-  </div>`;openDrawer()}
+  </div>`;openDrawer();lotSkuPreview()}
 async function saveLotForm(id){const nom=$('#lNom').value.trim();if(!nom)return toast('Donne un nom au lot');
-  const o={id:id||uid(),nom,sup:$('#lSup').value,statut:$('#lSt').value,cout:+$('#lCout').value||0,date:$('#lDate').value,skuFrom:$('#lFrom').value.trim(),skuTo:$('#lTo').value.trim(),note:$('#lNote').value.trim(),by:PROFILE||''};
+  const o={id:id||uid(),nom,sup:$('#lSup').value,statut:$('#lSt').value,cout:+$('#lCout').value||0,date:$('#lDate').value,skus:$('#lSkus').value.trim(),skuFrom:'',skuTo:'',note:$('#lNote').value.trim(),by:PROFILE||''};
   const i=SUPDATA.lots.findIndex(x=>x.id===o.id);i>=0?SUPDATA.lots[i]=o:SUPDATA.lots.push(o);if(await saveSup()){closeDrawer();renderSup()}}
 async function delLot(id){SUPDATA.lots=SUPDATA.lots.filter(x=>x.id!==id);if(await saveSup()){closeDrawer();renderSup()}}
 
@@ -1258,7 +1282,7 @@ let tt;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add(
 function renderAll(){renderFin();renderHome();renderParts();renderOrders();renderMsgs();renderSup();renderStats();renderConn();go(location.hash.slice(1)||'accueil')}
 if(LIVE){
   document.body.insertAdjacentHTML('beforeend','<div class="loader" id="loader"><div class="logo">LSMX</div><div id="loadTxt" style="color:var(--mute)">Chargement du stock…</div></div>');
-  Promise.all([loadLive(),gate()]).then(()=>{loadFin().then(renderFin).catch(e=>{FIN.err='Chargement des chiffres impossible : '+e.message;FIN.loaded=true;renderFin()});$('#loader').remove();$('#whoBtnTop').style.display='';$('#whoBtnTop').title='Changer de profil ('+PROFILE+')';$('#whoTag').innerHTML=`👤 <b style="color:var(--txt)">${PROFILE}</b> · <a href="#" onclick="switchProfile();return false" style="color:var(--orange)">changer</a>`;$('#modeTag').innerHTML='<span class="dot" style="background:var(--green)"></span>Connecté à lsmx-pieces.com';renderAll()})
+  Promise.all([loadLive(),gate()]).then(()=>{loadFin().then(()=>{renderFin();renderSup()}).catch(e=>{FIN.err='Chargement des chiffres impossible : '+e.message;FIN.loaded=true;renderFin()});$('#loader').remove();$('#whoBtnTop').style.display='';$('#whoBtnTop').title='Changer de profil ('+PROFILE+')';$('#whoTag').innerHTML=`👤 <b style="color:var(--txt)">${PROFILE}</b> · <a href="#" onclick="switchProfile();return false" style="color:var(--orange)">changer</a>`;$('#modeTag').innerHTML='<span class="dot" style="background:var(--green)"></span>Connecté à lsmx-pieces.com';renderAll()})
    .catch(e=>{console.error(e);if(!$('#loader'))document.body.insertAdjacentHTML('beforeend','<div class="loader" id="loader"><div class="logo">LSMX</div><div id="loadTxt"></div></div>');$('#loadTxt').innerHTML='⚠️ Impossible de charger les données : '+e.message+'<br><br><button class="btn" onclick="location.reload()">Réessayer</button>'});
 }else renderAll();
 </script>
