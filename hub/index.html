@@ -1031,10 +1031,20 @@ function openOrder(id){
       ${['livree','litige'].includes(o.st)?'<div>Livrée<small>'+o.city+'</small></div>':''}
       ${o.st==='litige'?'<div>Demande de retour ouverte<small>à traiter</small></div>':''}
     </div></div>
-    <div class="actions">${o.edit?`<a class="btn primary" href="${o.edit}" target="_blank">📦 Ouvrir dans ${o.src==='ebay'?'eBay':'WooCommerce'}</a>`:''}${o.edit&&!o.track&&o.src!=='ebay'?`<a class="btn" href="${o.edit}" target="_blank">🏷️ Créer l'étiquette ${o.carrier||''}</a>`:''}${o.trackUrl?`<a class="btn" href="${o.trackUrl}" target="_blank">🚚 Suivre le colis</a>`:''}${o.edit?'':`<button class="btn primary" onclick="toast('🏷️ Démo')">🏷️ Créer l'étiquette</button>`}<button class="btn" onclick="toast('🧾 Facture PDF (démo)')">🧾 Facture</button></div>
+    <div class="actions">${o.edit?`<a class="btn primary" href="${o.edit}" target="_blank">📦 Ouvrir dans ${o.src==='ebay'?'eBay':'WooCommerce'}</a>`:''}${o.edit&&!o.track&&o.src!=='ebay'?`<a class="btn" href="${o.edit}" target="_blank">🏷️ Créer l'étiquette ${o.carrier||''}</a>`:''}${o.trackUrl?`<a class="btn" href="${o.trackUrl}" target="_blank">🚚 Suivre le colis</a>`:''}${o.edit?'':`<button class="btn primary" onclick="toast('🏷️ Démo')">🏷️ Créer l'étiquette</button>`}${o.src==='woo'&&LIVE?`<button class="btn" onclick="openFacture(${o.oid},'${o.edit}')">🧾 Facture</button>`:!LIVE?`<button class="btn" onclick="toast('🧾 Facture PDF (démo)')">🧾 Facture</button>`:''}</div>
   </div>`;
   openDrawer();
 }
+
+/* Facture PDF du site : celle de l'extension « PDF Invoices & Packing Slips » (même numéro que dans WooCommerce) */
+let WCPDF_KEY=null,WCPDF_AT=0;
+async function openFacture(oid,edit){
+  const w=window.open('','_blank');if(w)w.document.write('<p style="font-family:sans-serif;padding:20px">Ouverture de la facture…</p>');
+  const url=k=>LIVE.admin+'admin-ajax.php?action=generate_wpo_wcpdf&document_type=invoice&order_ids='+oid+'&access_key='+k;
+  try{
+    if(!WCPDF_KEY||Date.now()-WCPDF_AT>6*3600e3){const h=await (await fetch(edit,{credentials:'same-origin'})).text();const m=h.match(/generate_wpo_wcpdf[^"']*?access_key=([a-z0-9]+)/i);if(!m)throw new Error('lien de facture introuvable');WCPDF_KEY=m[1];WCPDF_AT=Date.now()}
+    if(w)w.location.href=url(WCPDF_KEY);else location.href=url(WCPDF_KEY);
+  }catch(e){if(w)w.close();toast('⚠️ Facture : '+e.message)}}
 
 /* =================== DEMANDES CLIENTS =================== */
 const norm=s=>(s||'').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
