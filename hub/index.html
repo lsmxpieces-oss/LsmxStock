@@ -824,11 +824,17 @@ const PCOULEURS=['Aucune','Blanc','Noir','Gris','Rouge','Bleu','Vert','Orange','
 let PF=null;
 const pesc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-function proxyPin(force){
+/* Code du proxy IA : saisi UNE fois pour tout le Hub (gardé dans les réglages du Hub sur le site, pas par appareil) */
+async function iaPinSave(val){for(let t=0;t<2;t++){try{if(t)CREG=await loadStore('chiffres_reglages',{grille:{},coutDefaut:9});CREG.data=CREG.data||{};if(val)CREG.data.iaPin=val;else delete CREG.data.iaPin;await saveStore('chiffres_reglages',CREG);return}catch(e){console.warn('ia pin',e)}}}
+async function proxyPin(){
   let p='';try{p=localStorage.getItem('lsmx_proxy_pin')||''}catch(e){}
-  if(!p||force){p=(prompt("🔒 Code de l'appli LsmxStock (le même que sur l'ancienne appli, demandé une seule fois sur cet appareil) :")||'').trim();try{p?localStorage.setItem('lsmx_proxy_pin',p):localStorage.removeItem('lsmx_proxy_pin')}catch(e){}}
+  if(!p&&CREG&&CREG.data&&CREG.data.iaPin)p=String(CREG.data.iaPin);
+  if(!p){try{const st=await loadStore('chiffres_reglages',null);if(st.data&&st.data.iaPin)p=String(st.data.iaPin)}catch(e){}}
+  if(!p){p=(prompt("🔒 Code de l'ancienne appli LsmxStock (demandé une seule fois : ensuite le Hub s'en souvient sur tous les appareils) :")||'').trim();if(p)await iaPinSave(p)}
+  try{p?localStorage.setItem('lsmx_proxy_pin',p):localStorage.removeItem('lsmx_proxy_pin')}catch(e){}
   return p;
 }
+async function proxyPinForget(){try{localStorage.removeItem('lsmx_proxy_pin')}catch(e){}await iaPinSave('')}
 function pAnnee(deb,fin){const d=String(deb||'').trim(),f=String(fin||'').trim();if(d&&f&&d===f)return d;if(d&&f)return d+'-'+f;return d||f||''}
 function pAnnees(annee){if(!annee)return[];if(annee.includes('-')){const[a,b]=annee.split('-').map(x=>parseInt(x));if(!isNaN(a)&&!isNaN(b)&&b>=a&&b-a<=40){const l=[];for(let y=a;y<=b;y++)l.push(String(y));return l}return[annee]}return[annee]}
 function pCaract(d,annee,poidsStr){
@@ -862,7 +868,7 @@ async function pUpload(files,titre){
 }
 async function pIA(d,annee){
   const y=pAnnees(annee);const has=!!annee&&y.length>0;const liste=y.join(' ');
-  const pin=proxyPin();if(!pin)throw new Error('code absent');
+  const pin=await proxyPin();if(!pin)throw new Error('code absent');
   const prompt=`Tu es un rédacteur pour un site de vente de pièces moto occasion français.
 
 RÈGLE ABSOLUE : tu ne dois JAMAIS inventer, deviner ou compléter une information qui n'est pas fournie ci-dessous. Reformule uniquement ce qui est donné, de façon plus claire et professionnelle. Si une information est absente, floue ou incomplète, n'en parle pas.
@@ -887,7 +893,7 @@ Génère UNIQUEMENT un JSON avec trois champs :
 
 Réponds UNIQUEMENT avec le JSON, sans texte avant ou après, sans balises markdown.`;
   const r=await fetch(PROXY+encodeURIComponent('https://api.anthropic.com/v1/messages'),{method:'POST',headers:{'Content-Type':'application/json','X-LSMX-PIN':pin},body:JSON.stringify({model:'claude-sonnet-5',max_tokens:1000,messages:[{role:'user',content:prompt}]})});
-  if(r.status===401){try{localStorage.removeItem('lsmx_proxy_pin')}catch(e){}throw new Error('code incorrect')}
+  if(r.status===401){await proxyPinForget();throw new Error('code incorrect')}
   const j=await r.json();const t=(j.content&&j.content[0]&&j.content[0].text||'').trim().replace(/^```json\s*/i,'').replace(/^```\s*/,'').replace(/```\s*$/,'').trim();
   return JSON.parse(t);
 }
