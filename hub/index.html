@@ -505,23 +505,48 @@ async function wc(path){
   if(!r.ok)throw new Error(path.split('?')[0]+' → erreur '+r.status);
   return{j:await r.json(),pages:+(r.headers.get('X-WP-TotalPages')||1)};
 }
-async function loadLive(){
+/* ---- Démarrage rapide : on affiche tout de suite les données de la dernière visite (gardées sur l'appareil),
+        puis on recharge le site en arrière-plan et on met l'écran à jour ---- */
+const HUBCACHE={db:null,KEY:'live_v1'};
+function idbOpen(){return new Promise((res,rej)=>{try{const r=indexedDB.open('lsmx_hub',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function idbGet(k){try{HUBCACHE.db=HUBCACHE.db||await idbOpen();return await new Promise(res=>{const t=HUBCACHE.db.transaction('c').objectStore('c').get(k);t.onsuccess=()=>res(t.result||null);t.onerror=()=>res(null)})}catch(e){return null}}
+async function idbSet(k,v){try{HUBCACHE.db=HUBCACHE.db||await idbOpen();await new Promise(res=>{const t=HUBCACHE.db.transaction('c','readwrite');t.objectStore('c').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}
+async function fetchLive(){
   const F='id,name,sku,status,price,regular_price,stock_quantity,stock_status,categories,attributes,meta_data,images,date_created,permalink';
   const q=p=>`products?per_page=100&status=any&page=${p}&_fields=${F}`;
-  const first=await wc(q(1));let all=first.j;
-  const rest=[];for(let p=2;p<=first.pages;p++)rest.push(wc(q(p)));
-  (await Promise.all(rest)).forEach(x=>all=all.concat(x.j));
-  PARTS.length=0;all.forEach(p=>PARTS.push(mapProduct(p)));
-  const os=await Promise.all([1,2].map(p=>wc('orders?per_page=100&page='+p).catch(()=>({j:[]}))));
-  ORDERS.length=0;os.forEach(x=>x.j.forEach(o=>ORDERS.push(mapOrder(o))));
-  try{const eb=await hubApi('ebay-orders');(eb.orders||[]).forEach(o=>ORDERS.push(mapEbayOrder(o)));ORDERS.sort((a,b)=>b.date-a.date);
-    const ce=CONN.find(c=>c.n==='eBay');if(eb.updated){ce.ok=1;ce.st='Connecté · '+(eb.orders||[]).length+' commandes (maj '+new Date(eb.updated).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+')'}}catch(e){console.warn('ebay',e)}
-  try{const ds=await hubApi('demandes');REQS.length=0;ds.forEach(d=>{const v=d.values||{};const first=v.field_0e751ae||'';
+  // tout part en même temps : produits, commandes, eBay, demandes, fournisseurs
+  const prodP=(async()=>{const first=await wc(q(1));let all=first.j;const rest=[];for(let p=2;p<=first.pages;p++)rest.push(wc(q(p)));(await Promise.all(rest)).forEach(x=>all=all.concat(x.j));return all})();
+  const ordP=Promise.all([1,2].map(p=>wc('orders?per_page=100&page='+p).catch(()=>({j:[]})))).then(os=>os.flatMap(x=>x.j));
+  const ebP=hubApi('ebay-orders').catch(e=>{console.warn('ebay',e);return null});
+  const dmP=hubApi('demandes').catch(e=>{console.warn('demandes',e);return null});
+  const supP=hubApi('store/fournisseurs').catch(e=>{console.warn('fournisseurs',e);return null});
+  const[products,orders,ebay,demandes,sup]=await Promise.all([prodP,ordP,ebP,dmP,supP]);
+  return{at:Date.now(),products,orders,ebay,demandes,sup};
+}
+function applyLive(raw){
+  PARTS.length=0;raw.products.forEach(p=>PARTS.push(mapProduct(p)));
+  ORDERS.length=0;raw.orders.forEach(o=>ORDERS.push(mapOrder(o)));
+  const eb=raw.ebay;if(eb){(eb.orders||[]).forEach(o=>ORDERS.push(mapEbayOrder(o)));
+    const ce=CONN.find(c=>c.n==='eBay');if(eb.updated){ce.ok=1;ce.st='Connecté · '+(eb.orders||[]).length+' commandes (maj '+new Date(eb.updated).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+')'}}
+  ORDERS.sort((a,b)=>b.date-a.date);
+  const ds=raw.demandes;if(ds){REQS.length=0;ds.forEach(d=>{const v=d.values||{};const first=v.field_0e751ae||'';
     addReq({sid:d.id,from:(first+' '+(v.field_c4ca207||'')).trim()||v.email||'Client',first,email:v.email||'',phone:v.phone||'',objet:v.name||'',sub:(v.name||'').replace(/\s*\(bientôt disponible\)/,''),src:'Site',txt:v.message||'',date:new Date(d.created_at.replace(' ','T')),done:d.done||null},true)});
-    const f=CONN.find(c=>c.n==='Gmail');f.n='Formulaire du site';f.d='Demandes de pièces (page Contact)';f.ok=1;f.st='Connecté · '+ds.length+' messages';}catch(e){console.warn('demandes',e)}
-  await loadSup();const fz=CONN.find(c=>c.n==='Fournisseurs');fz.ok=1;fz.st=SUPDATA.suppliers.length+' fournisseurs · '+SUPDATA.lots.length+' lots';
+    const f=CONN.find(c=>c.n==='Gmail'||c.n==='Formulaire du site');f.n='Formulaire du site';f.d='Demandes de pièces (page Contact)';f.ok=1;f.st='Connecté · '+ds.length+' messages';}
+  if(raw.sup){SUPDATA=Object.assign({suppliers:[],lots:[]},raw.sup.data||{});SUPVER=raw.sup.version||0}
+  const fz=CONN.find(c=>c.n==='Fournisseurs');fz.ok=1;fz.st=SUPDATA.suppliers.length+' fournisseurs · '+SUPDATA.lots.length+' lots';
   const w=CONN.find(c=>c.n==='WooCommerce');w.ok=1;w.st='Connecté · '+PARTS.length+' produits';
 }
+let LIVE_FRESH=null; // promesse du rechargement complet (si on a démarré sur les données gardées)
+async function loadLive(){
+  const cached=await idbGet(HUBCACHE.KEY);
+  if(cached&&cached.products&&cached.products.length){
+    try{applyLive(cached);HUBCACHE.at=cached.at;
+      LIVE_FRESH=fetchLive().then(raw=>{applyLive(raw);idbSet(HUBCACHE.KEY,raw);HUBCACHE.at=raw.at;return true});
+      return}catch(e){console.warn('cache illisible',e)}
+  }
+  const raw=await fetchLive();applyLive(raw);idbSet(HUBCACHE.KEY,raw);HUBCACHE.at=raw.at;
+}
+function refreshViews(){renderHome();renderParts();renderOrders();renderMsgs();renderSup();renderStats();renderConn()}
 
 /* =================== PROFIL + CODE =================== */
 let PROFILE=null;
@@ -1263,7 +1288,11 @@ let tt;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add(
 function renderAll(){renderFin();renderHome();renderParts();renderOrders();renderMsgs();renderSup();renderStats();renderConn();go(location.hash.slice(1)||'accueil')}
 if(LIVE){
   document.body.insertAdjacentHTML('beforeend','<div class="loader" id="loader"><div class="logo">LSMX</div><div id="loadTxt" style="color:var(--mute)">Chargement du stock…</div></div>');
-  Promise.all([loadLive(),gate()]).then(()=>{loadFin().then(renderFin).catch(e=>{FIN.err='Chargement des chiffres impossible : '+e.message;FIN.loaded=true;renderFin()});$('#loader').remove();$('#whoBtnTop').style.display='';$('#whoBtnTop').title='Changer de profil ('+PROFILE+')';$('#whoTag').innerHTML=`👤 <b style="color:var(--txt)">${PROFILE}</b> · <a href="#" onclick="switchProfile();return false" style="color:var(--orange)">changer</a>`;$('#modeTag').innerHTML='<span class="dot" style="background:var(--green)"></span>Connecté à lsmx-pieces.com';renderAll()})
+  Promise.all([loadLive(),gate()]).then(()=>{loadFin().then(renderFin).catch(e=>{FIN.err='Chargement des chiffres impossible : '+e.message;FIN.loaded=true;renderFin()});$('#loader').remove();$('#whoBtnTop').style.display='';$('#whoBtnTop').title='Changer de profil ('+PROFILE+')';$('#whoTag').innerHTML=`👤 <b style="color:var(--txt)">${PROFILE}</b> · <a href="#" onclick="switchProfile();return false" style="color:var(--orange)">changer</a>`;const ok='<span class="dot" style="background:var(--green)"></span>Connecté à lsmx-pieces.com';
+    if(LIVE_FRESH){$('#modeTag').innerHTML='<span class="dot" style="background:var(--amber)"></span>Mise à jour du stock…';
+      LIVE_FRESH.then(()=>{refreshViews();$('#modeTag').innerHTML=ok}).catch(e=>{console.warn(e);$('#modeTag').innerHTML='<span class="dot" style="background:var(--pink)"></span>Données du '+new Date(HUBCACHE.at).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · actualisation impossible'})}
+    else $('#modeTag').innerHTML=ok;
+    renderAll()})
    .catch(e=>{console.error(e);if(!$('#loader'))document.body.insertAdjacentHTML('beforeend','<div class="loader" id="loader"><div class="logo">LSMX</div><div id="loadTxt"></div></div>');$('#loadTxt').innerHTML='⚠️ Impossible de charger les données : '+e.message+'<br><br><button class="btn" onclick="location.reload()">Réessayer</button>'});
 }else renderAll();
 </script>
