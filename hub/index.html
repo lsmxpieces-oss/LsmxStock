@@ -943,12 +943,12 @@ function pfRender(){
     <div><small class="pfl">Autres marques compatibles</small><div class="pfchips">${PMARQUES.filter(m=>m!==v.marque).map(m=>`<span class="pfpill ${PF.marques.includes(m)?'on':''}" onclick="pfCollect();pfTogMarque('${m}')">${m}</span>`).join('')}</div></div>
     <div class="pfg">${pinp('pf-anneeDeb','Année début',v.anneeDeb,'number','min="1970" max="2035" placeholder="2020"')}${pinp('pf-anneeFin','Année fin',v.anneeFin,'number','min="1970" max="2035" placeholder="2023"')}</div>
     <div class="pfg">${psel('pf-etat','État général',PETATS,v.etat)}${psel('pf-fonct','Fonctionnement',['Fonctionnelle','Non-fonctionnelle'],v.fonct)}</div>
-    <div class="pfg">${pinp('pf-vente','Prix de vente (€) *',v.vente,'number','min="0" step="0.01"')}${pinp('pf-achat',"Prix d'achat (€)",v.achat,'number','min="0" step="0.01"')}</div>
     <div class="pfg">${pinp('pf-poids','Poids (kg)',v.poids,'number','min="0" step="0.1" placeholder="Ex : 3"')}${pinp('pf-quantite','Quantité',v.quantite,'number','min="0"')}</div>
-    <div class="pfg">${pinp('pf-empl','Emplacement',v.empl,'text','placeholder="Ex : A1"')}${psel('pf-statut','Statut',['En vente','Réservé','Vendue'],v.statut)}</div>
+    <div class="pfg">${pinp('pf-achat',"Prix d'achat (€)",v.achat,'number','min="0" step="0.01"')}${pinp('pf-vente','Prix de vente (€) *',v.vente,'number','min="0" step="0.01"')}</div>
+    <div class="pfg">${pinp('pf-empl','Emplacement',v.empl,'text','placeholder="Ex : A1"')}${psel('pf-note','Note /10',[['','—'],...[1,2,3,4,5,6,7,8,9,10].map(String)],v.note)}</div>
     <div class="pfg">${psel('pf-origine',"Pièce d'origine",['OUI','NON'],v.origine)}${pinp('pf-marqueP','Marque pièce',v.marqueP,'text','placeholder="Ex : OEM"')}</div>
-    <div class="pfg">${psel('pf-couleur','Couleur',PCOULEURS,v.couleur)}${pinp('pf-serie','N° série / réf. constructeur',v.serie,'text','placeholder="Optionnel"')}</div>
-    <div class="pfg">${psel('pf-note','Note /10',[['','—'],...[1,2,3,4,5,6,7,8,9,10].map(String)],v.note)}<div></div></div>
+    <div class="pfg">${psel('pf-couleur','Couleur',PCOULEURS,v.couleur)}${pinp('pf-serie','N° série',v.serie,'text','placeholder="Optionnel"')}</div>
+    <div class="pfg">${psel('pf-statut','Statut',['En vente','Réservé','Vendue'],v.statut)}<div></div></div>
     <label style="display:block"><small class="pfl">Description ${PF.mode==='add'?"(l'IA la reformule sans rien inventer)":''}</small><textarea id="pf-desc" rows="4" class="pfi" placeholder="État détaillé, remarques, défauts…">${pesc(v.desc)}</textarea></label>
     ${PF.mode==='edit'?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pfIA"> <span>Réécrire titre SEO, description et méta avec l'IA</span></label>`:''}
     <div class="actions"><button class="btn primary" id="pfBtn" onclick="pfSave()">${PF.mode==='add'?'🚀 Publier sur le site (+ eBay auto)':'💾 Enregistrer (site + eBay)'}</button>${v.permalink?`<a class="btn" href="${v.permalink}" target="_blank">🌐 Voir sur le site</a>`:''}<button class="btn" onclick="closeDrawer()">Annuler</button></div>
