@@ -1,0 +1,87 @@
+<!--@@CSS@@-->
+/* ===== Bacs QR (ajout déc. 2026) ===== */
+.bac-big{font-family:'Bebas Neue';font-size:64px;line-height:.9;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.bac-list{display:flex;flex-direction:column;gap:8px}
+.bac-it{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
+.bac-it img{width:56px;height:56px;border-radius:9px;object-fit:cover;flex:none;background:#000}
+.bac-it.sold{opacity:.5}
+.qr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.qr-card{background:#fff;color:#000;border-radius:10px;padding:12px;text-align:center;break-inside:avoid}
+.qr-card b{display:block;font-family:'Bebas Neue';font-size:34px;letter-spacing:1px;margin-top:6px}
+.qr-card small{display:block;font-size:11px;color:#555}
+.qr-card .q{display:flex;justify-content:center}
+@media print{
+  body.qr-print *{visibility:hidden}
+  body.qr-print #qrPrint,body.qr-print #qrPrint *{visibility:visible}
+  body.qr-print #qrPrint{position:absolute;left:0;top:0;width:100%}
+  body.qr-print .qr-grid{grid-template-columns:repeat(3,1fr)}
+  body.qr-print .qr-card{border:1px dashed #999}
+}
+<!--@@SECTIONS@@-->
+    <!-- BAC (ouvert par QR code) -->
+    <section class="page" id="p-bac">
+      <div class="head"><div><div class="sub" style="margin:0">📦 Emplacement</div><div class="bac-big" id="bacName">—</div><p class="sub" id="bacSub"></p></div>
+        <button class="btn" onclick="bacQrPage()">🖨️ QR codes des bacs</button></div>
+      <div class="bac-list" id="bacList"></div>
+    </section>
+
+    <!-- QR CODES À IMPRIMER -->
+    <section class="page" id="p-bacqr">
+      <div class="head"><div><h1>QR codes des bacs</h1><p class="sub">Imprime, découpe, colle sur le bac. Scanné avec le téléphone, il ouvre la liste de ce qu'il y a dedans.</p></div>
+        <button class="btn primary" onclick="bacPrint()">🖨️ Imprimer</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+        <input id="bacQrAdd" class="pfi" placeholder="Ajouter un bac (ex : B2)" style="max-width:220px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--txt)" onkeydown="if(event.key==='Enter'){event.preventDefault();bacQrOnly()}">
+        <button class="btn" onclick="bacQrOnly()">Seulement ce bac</button>
+        <button class="btn" onclick="bacQrAll()">Tous les bacs</button>
+      </div>
+      <div id="qrPrint"><div class="qr-grid" id="qrGrid"></div></div>
+    </section>
+
+<!--@@JS@@-->
+/* =================== BACS QR (ajout déc. 2026) =================== */
+const bacNorm=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const bacUrl=b=>location.origin+'/hub/#bac-'+encodeURIComponent(b);
+let BAC_QR=[];
+const __goAvantBac=go;
+go=function(k){
+  k=String(k||'');
+  if(k.indexOf('bac-')===0||k==='bacqr'){
+    document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===(k==='bacqr'?'p-bacqr':'p-bac')));
+    try{renderNav('pieces')}catch(e){}
+    window.scrollTo(0,0);
+    if(location.hash!=='#'+k)history.replaceState(null,'','#'+k);
+    if(k==='bacqr')bacQrRender();else bacRender(decodeURIComponent(k.slice(4)));
+    return;
+  }
+  __goAvantBac(k);
+};
+function bacRender(b){
+  const key=bacNorm(b);
+  $('#bacName').textContent=key||'—';
+  const all=(typeof PARTS!=='undefined'?PARTS:[]).filter(p=>bacNorm(p.loc)===key&&key);
+  const dispo=all.filter(p=>p.st!=='vendu'),vendu=all.filter(p=>p.st==='vendu');
+  $('#bacSub').textContent=all.length?`${dispo.length} pièce${dispo.length>1?'s':''} dans le bac`+(vendu.length?` · ${vendu.length} vendue${vendu.length>1?'s':''} (à sortir si encore là)`:''):'Aucune pièce enregistrée dans ce bac.';
+  const row=p=>`<div class="bac-it ${p.st==='vendu'?'sold':''}" onclick="openPart(${typeof p.id==='number'?p.id:JSON.stringify(p.id)})">${p.img?`<img src="${rdEsc(p.img)}" loading="lazy">`:`<div class="thumb">${p.ic||'🔧'}</div>`}<div style="flex:1;min-width:0"><b>${rdEsc(p.name)}</b><div style="font-size:13px;color:var(--mute)"><span class="mono">${rdEsc(p.sku)}</span> · ${rdEsc(p.etat||'')}${p.st==='vendu'?' · <b style="color:var(--pink)">VENDUE</b>':''}</div></div><b>${p.price?eur(p.price):''}</b></div>`;
+  $('#bacList').innerHTML=dispo.map(row).join('')+vendu.map(row).join('')||'<div class="empty">Rien ici. Vérifie que l\'emplacement des pièces est bien rempli dans leur fiche.</div>';
+}
+function bacAllNames(){
+  const s=new Set();(typeof PARTS!=='undefined'?PARTS:[]).forEach(p=>{const k=bacNorm(p.loc);if(k)s.add(k)});
+  return [...s].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
+}
+function bacQrPage(){const cur=bacNorm(decodeURIComponent((location.hash.match(/^#bac-(.+)/)||[])[1]||''));BAC_QR=cur?[cur]:[];go('bacqr')}
+function bacQrOnly(){const v=bacNorm($('#bacQrAdd').value);if(!v)return;BAC_QR=[v];$('#bacQrAdd').value='';bacQrRender()}
+function bacQrAll(){BAC_QR=bacAllNames();bacQrRender()}
+function bacLib(){
+  if(window.QRCode)return Promise.resolve();
+  return new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=ok;s.onerror=()=>ko(new Error('librairie QR indisponible'));document.head.appendChild(s)});
+}
+async function bacQrRender(){
+  const g=$('#qrGrid');
+  if(!BAC_QR.length){g.innerHTML='<div class="empty" style="grid-column:1/-1">Tape un bac (ex : B2) ou appuie sur « Tous les bacs ».</div>';return}
+  try{await bacLib()}catch(e){g.innerHTML=`<div class="empty">${rdEsc(e.message)}</div>`;return}
+  const n=k=>(typeof PARTS!=='undefined'?PARTS:[]).filter(p=>bacNorm(p.loc)===k&&p.st!=='vendu').length;
+  g.innerHTML=BAC_QR.map((b,i)=>`<div class="qr-card"><div class="q" id="qr${i}"></div><b>${rdEsc(b)}</b><small>LSMX · ${n(b)} pièce${n(b)>1?'s':''} aujourd'hui</small></div>`).join('');
+  BAC_QR.forEach((b,i)=>{try{new QRCode(document.getElementById('qr'+i),{text:bacUrl(b),width:140,height:140,correctLevel:QRCode.CorrectLevel.M})}catch(e){}});
+}
+function bacPrint(){document.body.classList.add('qr-print');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('qr-print'),500)},300)}
+/* fin Bacs QR */
