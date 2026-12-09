@@ -2,7 +2,7 @@
 /* =================== APPLI EBAY SUR IPHONE (ajout déc. 2026) ===================
    Sur iPhone, une commande eBay a un bouton « 📱 Appli eBay » qui copie le n° de commande
    puis ouvre l'application eBay (l'iPhone n'ouvre pas l'appli depuis un lien du Hub).
-   Le lien vers le site reste disponible (« 🌐 eBay site »). */
+   Sur iPhone, le lien vers le site eBay est remplacé par ce bouton (choix d'Esteban). */
 const AE_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const __openOrderAvantAppliEbay=openOrder;
 openOrder=function(id){
@@ -11,10 +11,9 @@ openOrder=function(id){
     if(!AE_IOS)return;
     const o=ORDERS.find(x=>x.id===id);if(!o||o.src!=='ebay')return;
     const a=document.querySelector('#drawer a[href*="/sh/ord/details"]');if(!a)return;
-    a.textContent='🌐 eBay site';a.classList.remove('primary');
     const b=document.createElement('button');b.type='button';b.className='btn primary';b.textContent='📱 Appli eBay';
     b.onclick=()=>aeOpen(o.oid||String(o.id).replace(/^eBay /,''));
-    a.insertAdjacentElement('beforebegin',b);
+    a.replaceWith(b);
   }catch(e){}
 };
 async function aeOpen(num){
