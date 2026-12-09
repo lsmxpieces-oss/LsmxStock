@@ -42,7 +42,8 @@ h1{font-family:'Bebas Neue';font-weight:400;font-size:40px;line-height:1}
 .F .pc{inset:8% 11% 24%}
 .F .band{position:absolute;left:0;right:0;bottom:0;height:17%;background:#111;border-top:5px solid #e3001b;display:flex;align-items:center;gap:4%;padding:0 4%}
 .F .band .lg{position:static;height:82%;aspect-ratio:1;background-color:#fff;border-radius:10px;background-size:88%}
-.F .band span{font-family:'Bebas Neue';font-size:clamp(16px,4.4vw,34px);letter-spacing:1px;color:#fff}
+.ph{container-type:inline-size}
+.F .band span{font-family:'Bebas Neue';font-size:7.2cqw;letter-spacing:1px;color:#fff;white-space:nowrap;line-height:1}
 .F .band span b{color:#e3001b;font-weight:400}
 .note{color:#a597b5;font-size:14px;margin-top:22px;max-width:760px;line-height:1.5}
 </style>
@@ -59,7 +60,7 @@ const S=[['A','Logo en haut à droite','clair et sobre'],['B','Logo en filigrane
 let cur='barillet';
 function draw(){
   document.getElementById('pick').innerHTML=Object.entries(P).map(([k,l])=>`<button class="${k===cur?'on':''}" onclick="cur='${k}';draw()">${l}</button>`).join('');
-  document.getElementById('grid').innerHTML=S.map(([k,t,s])=>`<div><div class="lbl">${k} · ${t}<small>${s}</small></div><div class="ph ${k}">${k==='F'?'':'<div class="lg"></div>'}<div class="pc" style="background-image:url('${cur}-detoure.png')"></div>${k==='F'?'<div class="band"><div class="lg"></div><span>LSMX · <b>pièces motocross & enduro</b></span></div>':''}</div></div>`).join('');
+  document.getElementById('grid').innerHTML=S.map(([k,t,s])=>`<div><div class="lbl">${k} · ${t}<small>${s}</small></div><div class="ph ${k}">${k==='F'?'':'<div class="lg"></div>'}<div class="pc" style="background-image:url('${cur}-detoure.png')"></div>${k==='F'?'<div class="band"><div class="lg"></div><span>LSMX · <b>motocross & enduro</b></span></div>':''}</div></div>`).join('');
 }
 draw();
 </script>
