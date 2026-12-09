@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f0b14">
+<title>LSMX Détective</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0f0b14;--panel:#1e1628;--panel2:#261c33;--line:#33274a;--txt:#f3ecf7;--mute:#a597b5;
+  --orange:#ff7a1a;--pink:#ff4f6d;--green:#3ddc97;--amber:#ffb23f;--blue:#4fa3ff;
+  --grad:linear-gradient(135deg,#ff7a1a 0%,#ff4f6d 55%,#a33bff 100%);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Barlow',system-ui,sans-serif;background:var(--bg);color:var(--txt);font-size:16px;min-height:100vh;
+  background-image:radial-gradient(900px 400px at 90% -10%,rgba(255,122,26,.15),transparent 60%)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
+input,textarea{font:inherit;color:inherit}
+.wrap{max-width:720px;margin:0 auto;padding:16px 16px 140px}
+header{display:flex;align-items:center;gap:12px;padding:6px 0 18px}
+.logo{font-family:'Bebas Neue';font-size:34px;line-height:.9;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+header small{display:block;color:var(--mute);font-size:11px;letter-spacing:3px;text-transform:uppercase}
+header a{margin-left:auto;color:var(--mute);text-decoration:none;font-size:14px;border:1px solid var(--line);padding:7px 11px;border-radius:10px}
+h1{font-family:'Bebas Neue';font-weight:400;font-size:38px;line-height:1}
+.sub{color:var(--mute);margin:6px 0 18px;line-height:1.4}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 16px;border-radius:12px;font-weight:700;background:var(--panel2);border:1px solid var(--line)}
+.btn.primary{background:var(--grad);border:0;color:#fff}
+.btn.big{width:100%;padding:16px;font-size:18px}
+.btn:disabled{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.shot{aspect-ratio:1;border-radius:12px;overflow:hidden;position:relative;background:var(--panel2);border:1px dashed var(--line);display:grid;place-items:center;color:var(--mute);font-size:30px}
+.shot img{width:100%;height:100%;object-fit:cover}
+.shot b{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.65);border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-size:14px}
+textarea.note{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;resize:none;outline:none}
+.chat{display:flex;flex-direction:column;gap:10px}
+.q{background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:12px 14px;line-height:1.45;max-width:92%}
+.q .who{font-size:12px;color:var(--orange);font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
+.a{align-self:flex-end;background:rgba(255,122,26,.15);border:1px solid rgba(255,122,26,.35);border-radius:14px 14px 4px 14px;padding:10px 13px;max-width:85%}
+.hyp{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.hyp div{display:flex;gap:8px;align-items:center;font-size:14px}
+.bar{flex:none;width:60px;height:7px;border-radius:4px;background:var(--panel2);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--grad)}
+.dock{position:fixed;left:0;right:0;bottom:0;background:rgba(15,11,20,.96);border-top:1px solid var(--line);padding:10px 12px max(10px,env(safe-area-inset-bottom));backdrop-filter:blur(8px);display:none}
+.dock.show{display:block}
+.dock .in{max-width:720px;margin:0 auto}
+.quick{display:flex;gap:6px;margin-bottom:8px;overflow-x:auto}
+.quick button{flex:none;padding:8px 14px;border-radius:20px;background:var(--panel);border:1px solid var(--line);font-weight:600;font-size:14px}
+.send{display:flex;gap:8px}
+.send input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;outline:none}
+.mic{width:50px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:22px}
+.mic.on{background:var(--pink);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.6}}
+.cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.it{background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px;display:flex;flex-direction:column}
+.it img{width:100%;aspect-ratio:1;object-fit:cover;background:#000}
+.it div{padding:8px;flex:1}
+.it small{color:var(--mute);display:block}
+.it button{border-top:1px solid var(--line);padding:8px;font-weight:700;color:var(--orange);font-size:13px}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:10px;margin-right:4px}
+.t-sold{background:rgba(255,79,109,.15);color:var(--pink)}.t-ok{background:rgba(61,220,151,.14);color:var(--green)}
+.res{border:2px solid var(--green)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.kv div{background:var(--panel2);border-radius:10px;padding:8px 10px}
+.kv small{display:block;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:1px;font-weight:700}
+.warn{background:rgba(255,178,63,.1);border:1px solid rgba(255,178,63,.35);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4}
+.load{color:var(--mute);font-style:italic}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%) translateY(-120px);background:var(--panel2);border:1px solid var(--orange);padding:11px 16px;border-radius:12px;z-index:90;transition:.3s;font-weight:600;max-width:90%}
+.toast.show{transform:translateX(-50%)}
+.hidden{display:none!important}
+.mute{color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><div class="logo">LSMX</div><small>Détective de pièces</small></div>
+    <a href="./index.html">← Stock</a>
+  </header>
+
+  <!-- ÉTAPE 1 : PHOTOS -->
+  <section id="step1">
+    <h1>🕵️ C'est quoi cette pièce ?</h1>
+    <p class="sub">Prends 1 à 3 photos (dessus, dessous, et le moindre chiffre gravé de près). Le détective te pose ensuite ses questions une par une. Tu réponds à la voix ou au clavier.</p>
+    <div class="card">
+      <div class="shots" id="shots"></div>
+      <div class="row">
+        <button class="btn" style="flex:1" onclick="$('#cam').click()">📷 Photo</button>
+        <button class="btn" style="flex:1" onclick="$('#gal').click()">🖼️ Galerie</button>
+      </div>
+      <input type="file" id="cam" accept="image/*" capture="environment" class="hidden" onchange="addShots(this)">
+      <input type="file" id="gal" accept="image/*" multiple class="hidden" onchange="addShots(this)">
+      <div style="margin-top:12px">
+        <textarea class="note" id="note" rows="2" placeholder="Ce que tu sais déjà (optionnel) : « vient d'un lot KTM », « 28 dents », « trouvé avec une YZ 250 »…"></textarea>
+      </div>
+    </div>
+    <button class="btn primary big" id="go" onclick="demarrer()" disabled>Lancer l'enquête</button>
+    <p class="mute" style="margin-top:12px;text-align:center" id="catInfo">Chargement du catalogue LSMX…</p>
+  </section>
+
+  <!-- ÉTAPE 2 : ENQUÊTE -->
+  <section id="step2" class="hidden">
+    <div class="chat" id="chat"></div>
+    <div id="similar"></div>
+  </section>
+</div>
+
+<div class="dock" id="dock"><div class="in">
+  <div class="quick" id="quick"></div>
+  <form class="send" onsubmit="event.preventDefault();repondre($('#rep').value)">
+    <button type="button" class="mic" id="mic" onclick="micro()">🎤</button>
+    <input id="rep" placeholder="Ta réponse…" autocomplete="off">
+    <button class="btn primary" style="padding:0 16px">➤</button>
+  </form>
+  <div class="row" style="justify-content:space-between;margin-top:8px">
+    <button class="mute" id="voixBtn" onclick="basculerVoix()">🔊 Lecture des questions : oui</button>
+    <button class="mute" onclick="location.reload()">↺ Nouvelle pièce</button>
+  </div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= CONNEXION (même proxy et même code que l'appli Stock) ================= */
+const PROXY='https://lsmx-proxy.lsmx-pieces.workers.dev/?url=';
+const WOO_URL='https://lsmx-pieces.com';
+const MODELE_IA='claude-sonnet-5';
+const proxyUrl=u=>PROXY+encodeURIComponent(u);
+const PIN_KEY='lsmx_pin';
+const lirePin=()=>{try{return localStorage.getItem(PIN_KEY)||''}catch(e){return ''}};
+const ecrirePin=v=>{try{v?localStorage.setItem(PIN_KEY,v):localStorage.removeItem(PIN_KEY)}catch(e){}};
+function obtenirPin(){let p=lirePin();if(!p){p=(window.prompt('🔒 Code LSMX :')||'').trim();if(p)ecrirePin(p)}return p}
+async function appel(url,init={}){
+  init=Object.assign({},init);const h=new Headers(init.headers||{});
+  h.set('X-LSMX-PIN',obtenirPin());init.headers=h;
+  const r=await fetch(proxyUrl(url),init);
+  if(r.status===401){try{const j=await r.clone().json();if(j&&j.code==='lsmx_proxy'){ecrirePin('');toast('🔒 Code incorrect, il sera redemandé')}}catch(e){}}
+  return r;
+}
+
+const $=s=>document.querySelector(s);
+const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),3200)}
+
+/* ================= RÉFÉRENTIEL (identique au formulaire « Nouvelle pièce ») ================= */
+const CATS={
+ 'Admission / Carburation':['Boîte à air','Boîtier injection','Carburateur','Filtre à air',"Pipe d'admission",'Pompe à essence','Réservoir'],
+ 'Carénages':['Garde boue arrière','Garde-boue avant','Kit déco','Kit plastique','Ouïes de radiateur','Plaque avant','Plaques latérales','Protège mains / radiateur / cadre / sabot moteur','Selle et housse de selle'],
+ 'Commandes / Poste de pilotage':['Câbles (embrayage, gaz)','Cocottes','Guidon / mousse de guidon','Leviers (embrayage / frein)','Pédale de frein','Poignées','Repose-pieds','Sélecteur'],
+ 'Échappement':['Bride / raccord','Collecteur / échappement','Ligne complète','Ressorts échappement','Silencieux'],
+ 'Électricité':['Batterie','Capteurs','CDI / ECU','Démarreur','Faisceau électrique'],
+ 'Freinage':['Disques','Durites de frein','Étriers','Maître-cylindre','Plaquettes'],
+ 'Partie cycle':['Biellettes','Boucle arrière','Bras oscillant','Cadre','Té de fourche / pontets'],
+ 'Pièces moteur':['Allumage (stator, rotor)','Arbre à cames','Bielles','Boîte de vitesses','Carter moteur','Culasse','Cylindre','Embrayage','Joints moteur','Piston','Pompe à eau','Soupapes','Vilebrequin'],
+ 'Refroidissement':['Durites','Radiateur',"Vase d'expansion",'Ventilateur'],
+ 'Roues':['Jantes','Moyeu','Pneus','Rayons','Roue arrière','Roue avant'],
+ 'Suspension':['Amortisseur arrière','Fourche','Pièces de suspension (bagues, joints, kit départ...)','Ressorts'],
+ 'Transmission':['Chaîne','Couronne','Guide chaîne','Kit chaîne','Pignon'],
+ 'Visserie / Divers':['Axes moteur / axes bras oscillant / axes roues','Entretoises','Kits visseries']
+};
+const MARQUES=['KTM','YAMAHA','HONDA','KAWASAKI','SUZUKI','HUSQVARNA','GASGAS','BETA','SHERCO','TM RACING','FANTIC','RIEJU','TRIUMPH'];
+
+/* ================= CATALOGUE LSMX (pièces en stock ET vendues) ================= */
+let CATALOGUE=[];
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+async function chargerCatalogue(){
+  try{
+    const c=JSON.parse(sessionStorage.getItem('lsmx_cat')||'null');
+    if(c&&Date.now()-c.t<3600e3){CATALOGUE=c.l;return finCat()}
+  }catch(e){}
+  const champs='id,name,sku,stock_status,attributes,categories,images';
+  const page=async p=>{const r=await appel(`${WOO_URL}/wp-json/wc/v3/products?per_page=100&page=${p}&status=publish&orderby=id&order=desc&_fields=${champs}`,{headers:{Authorization:'LSMX-WOO'}});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+  try{
+    let p=1,l=[];
+    while(p<=40){const lot=await Promise.all([p,p+1,p+2].map(page));lot.forEach(x=>l.push(...x));if(lot.some(x=>x.length<100))break;p+=3}
+    CATALOGUE=l.map(x=>{
+      const at=n=>((x.attributes||[]).find(a=>norm(a.name).includes(n))||{}).options||[];
+      return{id:x.id,n:x.name,sku:x.sku,ok:x.stock_status==='instock',cat:(x.categories||[]).map(c=>c.name).join(' / '),
+        ma:at('marque').join(', '),mo:at('modele').join(', '),an:at('annee').join(', '),img:(x.images&&x.images[0]&&x.images[0].src)||''};
+    });
+    try{sessionStorage.setItem('lsmx_cat',JSON.stringify({t:Date.now(),l:CATALOGUE}))}catch(e){}
+  }catch(e){console.warn(e);$('#catInfo').textContent='⚠️ Catalogue LSMX indisponible : l\'enquête marche quand même, sans comparer avec vos pièces.';return}
+  finCat();
+}
+function finCat(){$('#catInfo').textContent=`✅ ${CATALOGUE.length} pièces LSMX chargées (en stock et vendues) pour comparer.`}
+
+function chercherCatalogue(mots,max=12){
+  const t=[...new Set((mots||[]).flatMap(m=>norm(m).split(' ')).filter(w=>w.length>1))];
+  if(!t.length)return[];
+  return CATALOGUE.map(p=>{const h=' '+norm(p.n+' '+p.cat+' '+p.ma+' '+p.mo+' '+p.an)+' ';let s=0;t.forEach(w=>{if(h.includes(' '+w+' '))s+=2;else if(h.includes(w))s+=1});return{p,s}})
+    .filter(x=>x.s>=2).sort((a,b)=>b.s-a.s).slice(0,max).map(x=>x.p);
+}
+
+/* ================= PHOTOS ================= */
+let SHOTS=[];
+function addShots(inp){
+  Array.from(inp.files).slice(0,3-SHOTS.length).forEach(f=>reduire(f).then(d=>{SHOTS.push(d);dessinerShots()}));
+  inp.value='';
+}
+function reduire(file){return new Promise((ok,ko)=>{const fr=new FileReader();fr.onload=e=>{const im=new Image();im.onload=()=>{
+  const k=Math.min(1,1280/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.82))};im.onerror=ko;im.src=e.target.result};fr.readAsDataURL(file)})}
+function dessinerShots(){
+  $('#shots').innerHTML=[0,1,2].map(i=>SHOTS[i]?`<div class="shot"><img src="${SHOTS[i]}"><b onclick="SHOTS.splice(${i},1);dessinerShots()">✕</b></div>`:`<div class="shot">${i===0?'📷':'＋'}</div>`).join('');
+  $('#go').disabled=!SHOTS.length;
+}
+dessinerShots();
+
+/* ================= LE DÉTECTIVE (IA) ================= */
+const SYSTEME=`Tu es le "Détective" de LSMX, une entreprise française qui revend des pièces d'occasion et neuves de motocross et d'enduro (KTM, Husqvarna, GasGas, Yamaha, Honda, Kawasaki, Suzuki, Beta, Sherco, TM, Fantic...). On te montre des photos d'une pièce sans référence. Ton but : trouver ce que c'est et sur quelles motos elle se monte (marque, modèle, années).
+
+MÉTHODE
+- Observe d'abord tout : forme, matière, couleur, nombre de dents ou de cannelures visibles, codes ou lettres gravés/moulés (souvent des codes partiels de référence d'origine), logos, marques de fonderie.
+- Puis pose UNE SEULE question à la fois, courte, simple, à laquelle on peut répondre à l'oral les mains sales (oui/non, un nombre, une mesure simple). Choisis toujours la question qui élimine le plus d'hypothèses. Exemples : "Il y a un code gravé sur la face ? Lis-le moi.", "Combien de dents ?", "Combien de cannelures à l'intérieur ?", "Diamètre du trou central en millimètres ?", "Il y a des crabots (ergots) sur le côté ?", "Ça vient d'un 2 temps ou d'un 4 temps ?".
+- Si on te donne une liste de pièces du catalogue LSMX qui ressemblent, sers-t'en (une pièce déjà identifiée chez LSMX est un indice fort), mais ne conclus pas seulement sur le nom.
+- HONNÊTETÉ ABSOLUE : n'invente jamais une référence constructeur. Ne donne une référence que si elle est lue sur la pièce ou si tu en es réellement sûr, sinon laisse "refOEM" vide. Donne un pourcentage de certitude réaliste. Si tu ne peux pas trancher, dis-le et propose ce qu'il faudrait vérifier (vue éclatée CMSNL, mesure précise...).
+- Passe en statut "identifie" seulement quand ta certitude est d'au moins 80 %, ou si on te le demande. Statut "impossible" si les infos ne suffiront jamais.
+
+RÉPONSE : UNIQUEMENT un objet JSON, sans texte autour, sans balises markdown :
+{
+ "observation": "ce que tu vois / ce que tu as compris, 1 à 2 phrases",
+ "statut": "enquete" | "identifie" | "impossible",
+ "question": "ta prochaine question (vide si statut identifie)",
+ "reponses_rapides": ["2 à 5 réponses courtes probables, ex: Oui, Non, Je ne sais pas, 13, 14"],
+ "mots_cles": ["3 à 6 mots pour chercher dans le catalogue LSMX, ex: pignon, boite, vitesse, 250, sx"],
+ "hypotheses": [{"piece":"...","motos":"marque modèle années","certitude":0-100,"pourquoi":"..."}],
+ "certitude": 0-100,
+ "fiche": {
+   "produit": "nom de la pièce comme sur une fiche (ex: Pignon de boîte 2e vitesse KTM 250 SX)",
+   "categorie": "une valeur EXACTE parmi : ${Object.keys(CATS).join(' | ')}",
+   "souscat": "une sous-catégorie EXACTE de cette catégorie, parmi : ${Object.entries(CATS).map(([k,v])=>k+' → '+v.join(', ')).join(' ; ')}",
+   "marque": "une valeur EXACTE parmi : ${MARQUES.join(', ')}",
+   "autres_marques": ["autres marques compatibles de la même liste, ex: HUSQVARNA pour une KTM"],
+   "modeles": ["ex: 250 SX", "300 EXC"],
+   "annee_debut": 2011, "annee_fin": 2016,
+   "refOEM": "",
+   "description": "2 à 3 phrases factuelles : ce qu'est la pièce et ses caractéristiques vérifiées (nb de dents, etc.). Rien d'inventé."
+ }
+}
+Remplis "fiche" dès que tu as une hypothèse principale, même pendant l'enquête. Écris en français, tutoie l'utilisateur.`;
+
+let HIST=[],DERNIER=null,EN_COURS=false;
+
+function ajouterBulle(cls,html){const d=document.createElement('div');d.className=cls;d.innerHTML=html;$('#chat').appendChild(d);d.scrollIntoView({behavior:'smooth',block:'end'});return d}
+
+async function demarrer(){
+  $('#step1').classList.add('hidden');$('#step2').classList.remove('hidden');$('#dock').classList.add('show');
+  const note=$('#note').value.trim();
+  ajouterBulle('a',`${SHOTS.map(s=>`<img src="${s}" style="width:70px;height:70px;object-fit:cover;border-radius:8px;margin:2px">`).join('')}${note?'<div>'+esc(note)+'</div>':''}`);
+  const contenu=SHOTS.map(s=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:s.split(',')[1]}}));
+  contenu.push({type:'text',text:'Voici la pièce à identifier.'+(note?' Ce que je sais déjà : '+note:'')});
+  HIST.push({role:'user',content:contenu});
+  await tour();
+}
+
+async function tour(){
+  EN_COURS=true;const att=ajouterBulle('q','<div class="who">Détective</div><span class="load">J\'examine…</span>');
+  try{
+    const r=await appel('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:MODELE_IA,max_tokens:2000,system:SYSTEME,messages:HIST})});
+    const j=await r.json();
+    if(!j.content||!j.content[0])throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+    const txt=j.content.map(c=>c.text||'').join('');
+    HIST.push({role:'assistant',content:txt});
+    const m=txt.match(/\{[\s\S]*\}/);DERNIER=JSON.parse(m?m[0]:txt);
+    att.remove();afficher(DERNIER);
+  }catch(e){
+    console.warn(e);att.innerHTML='<div class="who">Détective</div>⚠️ Je n\'ai pas pu analyser ('+esc(e.message)+'). Renvoie ta réponse pour réessayer.';
+    if(HIST.length&&HIST[HIST.length-1].role==='user')HIST.pop();
+  }
+  EN_COURS=false;
+}
+
+function afficher(d){
+  const hyp=(d.hypotheses||[]).slice(0,3).map(h=>`<div><span class="bar"><i style="width:${+h.certitude||0}%"></i></span><span><b>${esc(h.piece)}</b> · ${esc(h.motos)} <span class="mute">(${+h.certitude||0} %)</span></span></div>`).join('');
+  let html=`<div class="who">Détective · certitude ${+d.certitude||0} %</div>${esc(d.observation||'')}`;
+  if(hyp)html+=`<div class="hyp">${hyp}</div>`;
+  if(d.statut==='enquete'&&d.question)html+=`<div style="margin-top:10px;font-weight:700;font-size:17px">❓ ${esc(d.question)}</div>`;
+  ajouterBulle('q',html);
+  $('#quick').innerHTML=(d.reponses_rapides||[]).concat(d.statut==='enquete'?['🎯 Conclus maintenant']:[]).map(x=>`<button type="button" onclick="repondre(this.textContent)">${esc(x)}</button>`).join('');
+  similaires(d.mots_cles);
+  if(d.statut==='enquete')parler(d.question);
+  else if(d.statut==='identifie'){parler('J\'ai trouvé : '+((d.fiche&&d.fiche.produit)||'')+'. Vérifie avant de valider.');resultat(d)}
+  else{parler(d.observation);resultat(d)}
+}
+
+function similaires(mots){
+  const l=chercherCatalogue(mots);
+  if(!l.length){$('#similar').innerHTML='';return}
+  $('#similar').innerHTML=`<div class="card"><b>👀 Pièces LSMX qui ressemblent</b><p class="mute">Si l'une est la même que la tienne, appuie sur « C'est la même ».</p><div class="cat">${l.map(p=>`
+    <div class="it">${p.img?`<img loading="lazy" src="${esc(p.img)}">`:''}<div><span class="tag ${p.ok?'t-ok':'t-sold'}">${p.ok?'En stock':'Vendue'}</span><b>${esc(p.n)}</b><small>${esc([p.ma,p.mo,p.an].filter(Boolean).join(' · '))}</small><small>UGS ${esc(p.sku)}</small></div>
+    <button onclick="memePiece(${p.id})">C'est la même</button></div>`).join('')}</div></div>`;
+}
+function memePiece(id){
+  const p=CATALOGUE.find(x=>x.id===id);if(!p)return;
+  repondre(`C'est la même pièce que celle-ci, déjà vendue chez LSMX : "${p.n}" (catégorie ${p.cat}, marques ${p.ma||'?'}, modèles ${p.mo||'?'}, années ${p.an||'?'}, UGS ${p.sku}). Vérifie que c'est cohérent avec mes photos et conclus.`, `✅ C'est la même que ${p.n} (UGS ${p.sku})`);
+}
+
+async function repondre(txt,affiche){
+  txt=(txt||'').trim();if(!txt||EN_COURS)return;
+  $('#rep').value='';arreterParole();
+  if(txt==='🎯 Conclus maintenant')txt='Conclus maintenant avec ta meilleure hypothèse (statut "identifie"), en indiquant honnêtement ta certitude.';
+  ajouterBulle('a',esc(affiche||txt));
+  let msg=txt;
+  const l=chercherCatalogue((DERNIER&&DERNIER.mots_cles)||[],15);
+  if(l.length&&!affiche)msg+=`\n\n[Pièces du catalogue LSMX qui ressemblent, pour info : ${l.map(p=>`"${p.n}" (${[p.ma,p.mo,p.an].filter(Boolean).join(' ')}, ${p.ok?'en stock':'vendue'})`).join(' ; ')}]`;
+  HIST.push({role:'user',content:msg});
+  await tour();
+}
+
+/* ================= RÉSULTAT → FORMULAIRE NOUVELLE PIÈCE ================= */
+function resultat(d){
+  const f=d.fiche||{};
+  if(!f.produit){return}
+  const annees=f.annee_debut?(f.annee_fin&&f.annee_fin!=f.annee_debut?f.annee_debut+' à '+f.annee_fin:f.annee_debut):'?';
+  ajouterBulle('card res',`<b style="font-size:18px">${d.statut==='identifie'?'🎯 Pièce identifiée':'🤔 Meilleure piste'}</b> <span class="mute">· certitude ${+d.certitude||0} %</span>
+    <h1 style="font-size:28px;margin-top:6px">${esc(f.produit)}</h1>
+    <div class="kv">
+      <div><small>Catégorie</small>${esc(f.categorie||'?')}<br><span class="mute">${esc(f.souscat||'')}</span></div>
+      <div><small>Marque</small>${esc([f.marque].concat(f.autres_marques||[]).filter(Boolean).join(', ')||'?')}</div>
+      <div><small>Modèle(s)</small>${esc((f.modeles||[]).join(', ')||'?')}</div>
+      <div><small>Années</small>${esc(annees)}</div>
+      ${f.refOEM?`<div style="grid-column:span 2"><small>Réf. constructeur</small>${esc(f.refOEM)}</div>`:''}
+    </div>
+    <p style="line-height:1.45;margin-bottom:12px">${esc(f.description||'')}</p>
+    <div class="warn">⚠️ Vérifie toi-même (vue éclatée, comparaison) avant de valider. Rien n'est créé ni mis en ligne : ça remplit juste le formulaire « Nouvelle pièce », et c'est toi qui décides d'envoyer ou non. La référence LSMX (UGS) reste attribuée par l'appli comme d'habitude.</div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" style="flex:1" onclick="versFormulaire()">✅ C'est bon, remplir « Nouvelle pièce »</button>
+      <button class="btn" onclick="$('#rep').focus()">✏️ Corriger / continuer</button>
+    </div>`);
+}
+function versFormulaire(){
+  const f=(DERNIER&&DERNIER.fiche)||{};
+  const cat=CATS[f.categorie]?f.categorie:'';
+  const data={
+    produit:f.produit||'',categorie:cat,souscat:cat&&CATS[cat].includes(f.souscat)?f.souscat:'',
+    marque:MARQUES.includes(f.marque)?f.marque:'',autres:(f.autres_marques||[]).filter(m=>MARQUES.includes(m)&&m!==f.marque),
+    modeles:(f.modeles||[]).filter(Boolean),deb:f.annee_debut||'',fin:f.annee_fin||'',
+    desc:(f.description||'')+(f.refOEM?`\nRéf. constructeur : ${f.refOEM}`:''),t:Date.now()
+  };
+  try{localStorage.setItem('lsmx_detective',JSON.stringify(data))}catch(e){toast('Impossible de transmettre au formulaire');return}
+  location.href='./index.html#detective';
+}
+
+/* ================= VOIX ================= */
+let VOIX=true;try{VOIX=localStorage.getItem('lsmx_det_voix')!=='0'}catch(e){}
+function majVoixBtn(){$('#voixBtn').textContent='🔊 Lecture des questions : '+(VOIX?'oui':'non')}majVoixBtn();
+function basculerVoix(){VOIX=!VOIX;try{localStorage.setItem('lsmx_det_voix',VOIX?'1':'0')}catch(e){}majVoixBtn();if(!VOIX)arreterParole()}
+function parler(t){
+  if(!VOIX||!t||!('speechSynthesis' in window))return;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.05;
+    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('fr'));if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}
+}
+function arreterParole(){try{speechSynthesis.cancel()}catch(e){}}
+let REC=null;
+function micro(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast('Micro non dispo ici : utilise le 🎤 de ton clavier');$('#rep').focus();return}
+  if(REC){REC.stop();return}
+  arreterParole();
+  REC=new SR();REC.lang='fr-FR';REC.interimResults=true;REC.continuous=false;
+  $('#mic').classList.add('on');let final='';
+  REC.onresult=e=>{let t='';for(const r of e.results)t+=r[0].transcript;$('#rep').value=t;if(e.results[e.results.length-1].isFinal)final=t};
+  REC.onend=()=>{$('#mic').classList.remove('on');REC=null;if(final)repondre(final)};
+  REC.onerror=e=>{toast('Micro : '+(e.error==='not-allowed'?'autorise le micro dans les réglages':e.error))};
+  REC.start();
+}
+
+chargerCatalogue();
+</script>
+</body>
+</html>

@@ -459,6 +459,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--white);mi
   <div class="pg" id="pg-add">
     <div class="sec" style="margin-top:0">Nouvelle pièce</div>
     <div class="ref-preview" id="ref-preview">Prochaine référence : <strong id="next-ref">Chargement...</strong></div>
+    <a href="./detective.html" style="display:block;text-align:center;padding:11px;margin:8px 0 4px;border:1px dashed #555;border-radius:10px;color:inherit;text-decoration:none;font-weight:600">🕵️ Pièce inconnue ? Lancer le Détective</a>
 
     <div class="frow">
       <label class="flbl">📸 Photos</label>
@@ -830,6 +831,7 @@ function doLogin(){
     }
     startSync();
     chargerProchainRef();
+    setTimeout(appliquerDetective, 300);
   } else {
     document.getElementById('err-msg').textContent='❌ Code incorrect';
     setTimeout(()=>document.getElementById('err-msg').textContent='',3000);
@@ -1313,6 +1315,26 @@ async function genererRapportPDF(){
 
   doc.save(`LSMX-rapport-${y}-${String(m).padStart(2,'0')}.pdf`);
   toast('✅ PDF généré','ok');
+}
+
+// ── DÉTECTIVE : pré-remplissage du formulaire (rien n'est envoyé) ──
+function appliquerDetective(){
+  let d=null;
+  try{ d=JSON.parse(localStorage.getItem('lsmx_detective')||'null'); }catch(e){}
+  if(!d) return;
+  try{ localStorage.removeItem('lsmx_detective'); }catch(e){}
+  if(Date.now()-(d.t||0) > 3600e3) return;
+  goPage('add');
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el && v!==undefined && v!==null && v!=='') el.value=v; };
+  set('f-produit', d.produit);
+  if(d.categorie && CATS[d.categorie]){ set('f-categorie', d.categorie); updateSousCat(); set('f-souscat', d.souscat); }
+  if(d.marque){ set('f-marque', d.marque); }
+  MULTI.f.marques = (d.autres||[]).filter(m=>m!==d.marque);
+  MULTI.f.modeles = (d.modeles||[]).slice();
+  renderMulti('f');
+  set('f-annee-deb', d.deb); set('f-annee-fin', d.fin);
+  set('f-desc', d.desc);
+  toast('🕵️ Formulaire pré-rempli par le Détective : vérifie, ajoute les photos et le prix','ok');
 }
 
 // ── FORM ────────────────────────────────────────────────────
