@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai photos LSMX</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f0b14;color:#f3ecf7;font-family:'Barlow',system-ui,sans-serif;padding:20px 16px 60px}
+h1{font-family:'Bebas Neue';font-weight:400;font-size:40px;line-height:1}
+.sub{color:#a597b5;margin:6px 0 18px}
+.pick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.pick button{font:inherit;font-weight:700;padding:9px 14px;border-radius:10px;border:1px solid #33274a;background:#1e1628;color:#a597b5;cursor:pointer}
+.pick button.on{background:#f3ecf7;color:#0f0b14}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px;max-width:1300px}
+.lbl{font-family:'Bebas Neue';font-size:26px;letter-spacing:.5px;color:#ff7a1a;margin-bottom:8px}
+.lbl small{font-family:'Barlow';font-size:13px;color:#a597b5;letter-spacing:0;display:block;margin-top:-2px}
+.ph{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden}
+.ph .pc{position:absolute;inset:16% 11% 13%;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(10px 16px 14px rgba(40,40,50,.35))}
+.ph .lg{position:absolute;background:url('https://lsmx-pieces.com/wp-content/uploads/2024/12/cropped-Logo-LSMX@2x.webp') center/contain no-repeat}
+/* A : clair, logo en haut à droite */
+.A{background:radial-gradient(circle at 50% 45%,#fafafc 0%,#e2e4ea 100%)}
+.A .lg{top:3%;right:3%;width:20%;aspect-ratio:1;mix-blend-mode:multiply}
+/* B : logo géant en filigrane */
+.B{background:radial-gradient(circle at 50% 45%,#fafafc 0%,#e2e4ea 100%)}
+.B .lg{inset:6%;opacity:.09;mix-blend-mode:multiply}
+.B .pc{inset:12% 10%}
+/* C : blanc, logo en haut à gauche, liseré rouge */
+.C{background:radial-gradient(circle at 50% 45%,#fff 0%,#e8e9ed 100%);border-bottom:10px solid #e3001b}
+.C .lg{top:3%;left:3%;width:18%;aspect-ratio:1;mix-blend-mode:multiply}
+/* D : sombre premium, halo rouge, logo sur pastille */
+.D{background:radial-gradient(circle at 50% 52%,rgba(170,20,35,.55) 0%,rgba(170,20,35,0) 55%),radial-gradient(circle at 50% 40%,#3a3a42 0%,#101014 100%)}
+.D .pc{filter:drop-shadow(10px 18px 16px rgba(0,0,0,.7))}
+.D .lg{top:3%;right:3%;width:21%;aspect-ratio:1;background-color:rgba(255,255,255,.93);border-radius:14px;background-size:86%}
+/* E : rouge LSMX diagonal + logo blanc d'arrière-plan */
+.E{background:linear-gradient(135deg,#f7f7f9 0%,#f7f7f9 62%,#e3001b 62.2%,#b30016 100%)}
+.E .lg{bottom:3%;right:3%;width:22%;aspect-ratio:1;background-color:#fff;border-radius:50%;background-size:78%;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.E .pc{inset:12% 16% 18% 8%}
+/* F : bandeau noir en bas avec logo */
+.F{background:radial-gradient(circle at 50% 40%,#fafafc 0%,#e2e4ea 100%)}
+.F .pc{inset:8% 11% 24%}
+.F .band{position:absolute;left:0;right:0;bottom:0;height:17%;background:#111;border-top:5px solid #e3001b;display:flex;align-items:center;gap:4%;padding:0 4%}
+.F .band .lg{position:static;height:82%;aspect-ratio:1;background-color:#fff;border-radius:10px;background-size:88%}
+.F .band span{font-family:'Bebas Neue';font-size:clamp(16px,4.4vw,34px);letter-spacing:1px;color:#fff}
+.F .band span b{color:#e3001b;font-weight:400}
+.note{color:#a597b5;font-size:14px;margin-top:22px;max-width:760px;line-height:1.5}
+</style>
+</head>
+<body>
+<h1>Essai photos studio LSMX</h1>
+<p class="sub">6 styles possibles sur la même photo. Choisis la pièce, compare, et dis-moi la lettre qui te plaît.</p>
+<div class="pick" id="pick"></div>
+<div class="grid" id="grid"></div>
+<p class="note">Test seulement : aucune photo du site n'a été modifiée. Les pièces sont détourées automatiquement en gardant toutes les petites pièces (clavettes, vis…). Cet essai part de captures d'écran ; avec vos photos d'origine, ce sera plus net.</p>
+<script>
+const P={barillet:'Barillet + clavettes',pignon:'Pignon 4e',protege:'Protège-cadres'};
+const S=[['A','Logo en haut à droite','clair et sobre'],['B','Logo en filigrane','discret, derrière la pièce'],['C','Logo + liseré rouge','blanc, touche de couleur'],['D','Fond sombre premium','très tape-à-l\'œil'],['E','Diagonale rouge LSMX','dynamique, motocross'],['F','Bandeau LSMX','style catalogue pro']];
+let cur='barillet';
+function draw(){
+  document.getElementById('pick').innerHTML=Object.entries(P).map(([k,l])=>`<button class="${k===cur?'on':''}" onclick="cur='${k}';draw()">${l}</button>`).join('');
+  document.getElementById('grid').innerHTML=S.map(([k,t,s])=>`<div><div class="lbl">${k} · ${t}<small>${s}</small></div><div class="ph ${k}">${k==='F'?'':'<div class="lg"></div>'}<div class="pc" style="background-image:url('${cur}-detoure.png')"></div>${k==='F'?'<div class="band"><div class="lg"></div><span>LSMX · <b>pièces motocross & enduro</b></span></div>':''}</div></div>`).join('');
+}
+draw();
+</script>
+</body>
+</html>
