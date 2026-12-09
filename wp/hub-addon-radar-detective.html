@@ -1,0 +1,264 @@
+<!--@@CSS@@-->
+/* ===== Radar + Détective (ajout déc. 2026) ===== */
+.rd-per{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.rd-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px dashed var(--line)}
+.rd-row:last-child{border:0}
+.rd-n{font-family:'Bebas Neue';font-size:30px;min-width:44px;text-align:center;line-height:1}
+.rd-n small{display:block;font-family:'Barlow';font-size:10px;color:var(--mute);letter-spacing:1px}
+.dt-shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.dt-shot{aspect-ratio:1;border-radius:12px;overflow:hidden;position:relative;background:var(--panel2);border:1px dashed var(--line);display:grid;place-items:center;color:var(--mute);font-size:30px}
+.dt-shot img{width:100%;height:100%;object-fit:cover}
+.dt-shot b{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.65);border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-size:14px;cursor:pointer}
+.dt-chat{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.dt-q{background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:12px 14px;line-height:1.45;max-width:94%}
+.dt-q .who{font-size:12px;color:var(--orange);font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
+.dt-a{align-self:flex-end;background:rgba(255,122,26,.15);border:1px solid rgba(255,122,26,.35);border-radius:14px 14px 4px 14px;padding:10px 13px;max-width:85%}
+.dt-hyp{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.dt-hyp div{display:flex;gap:8px;align-items:center;font-size:14px}
+.dt-bar{flex:none;width:60px;height:7px;border-radius:4px;background:var(--panel2);overflow:hidden}
+.dt-bar i{display:block;height:100%;background:var(--grad)}
+.dt-dock{position:sticky;bottom:0;background:rgba(15,11,20,.96);border-top:1px solid var(--line);padding:10px 0;margin:0 -2px;backdrop-filter:blur(8px);z-index:5}
+.dt-quick{display:flex;gap:6px;margin-bottom:8px;overflow-x:auto}
+.dt-quick button{flex:none;padding:8px 14px;border-radius:20px;background:var(--panel);border:1px solid var(--line);font-weight:600;font-size:14px}
+.dt-send{display:flex;gap:8px}
+.dt-send input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;outline:none;color:var(--txt)}
+.dt-mic{width:50px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:22px}
+.dt-mic.on{background:var(--pink);animation:dtp 1s infinite}
+@keyframes dtp{50%{opacity:.6}}
+.dt-cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.dt-it{background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px;display:flex;flex-direction:column}
+.dt-it img{width:100%;aspect-ratio:1;object-fit:cover;background:#000}
+.dt-it div{padding:8px;flex:1}
+.dt-it small{color:var(--mute);display:block}
+.dt-it button{border-top:1px solid var(--line);padding:8px;font-weight:700;color:var(--orange);font-size:13px}
+.dt-res{border:2px solid var(--green)!important}
+.dt-warn{background:rgba(255,178,63,.1);border:1px solid rgba(255,178,63,.35);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4}
+.dt-note{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px;resize:none;outline:none;color:var(--txt)}
+<!--@@SECTIONS@@-->
+    <!-- RADAR -->
+    <section class="page" id="p-radar">
+      <div class="head"><div><h1>Radar</h1><p class="sub">Ce que les clients cherchent sur le site sans le trouver : ce qu'il faut acheter en priorité.</p></div>
+        <a class="btn" id="rdAdmin" target="_blank">Ouvrir dans WordPress ↗</a></div>
+      <div class="rd-per" id="rdPer"></div>
+      <div class="grid two">
+        <div class="card"><h2>❌ Introuvables</h2><p class="sub" style="margin:-6px 0 8px;font-size:13px">Aucune pièce du site ne correspond.</p><div id="rdNone"><div class="empty">Chargement…</div></div></div>
+        <div class="card"><h2>🔁 Déjà vendues</h2><p class="sub" style="margin:-6px 0 8px;font-size:13px">On l'a eue, elle est partie : elle se revend.</p><div id="rdSold"><div class="empty">Chargement…</div></div></div>
+      </div>
+      <p class="sub" style="margin-top:14px;font-size:13px">Vos propres recherches (connectés en admin) et les robots ne sont pas comptés. Résumé envoyé par mail chaque lundi.</p>
+    </section>
+
+    <!-- DÉTECTIVE -->
+    <section class="page" id="p-detective">
+      <div class="head"><div><h1>Détective</h1><p class="sub">Une pièce sans référence ? Photo, puis il te pose ses questions une par une. Tu réponds à la voix ou au clavier.</p></div>
+        <button class="btn" onclick="detReset()">↺ Nouvelle pièce</button></div>
+      <div id="dtStart">
+        <div class="card">
+          <div class="dt-shots" id="dtShots"></div>
+          <div style="display:flex;gap:8px">
+            <button class="btn" style="flex:1;justify-content:center" onclick="$('#dtCam').click()">📷 Photo</button>
+            <button class="btn" style="flex:1;justify-content:center" onclick="$('#dtGal').click()">🖼️ Galerie</button>
+          </div>
+          <input type="file" id="dtCam" accept="image/*" capture="environment" style="display:none" onchange="detAddShots(this)">
+          <input type="file" id="dtGal" accept="image/*" multiple style="display:none" onchange="detAddShots(this)">
+          <textarea class="dt-note" id="dtNote" rows="2" style="margin-top:12px" placeholder="Ce que tu sais déjà (optionnel) : « lot KTM », « 28 dents », « trouvé avec une YZ 250 »…"></textarea>
+        </div>
+        <button class="btn primary" id="dtGo" style="width:100%;justify-content:center;padding:15px;font-size:17px" onclick="detStart()" disabled>🕵️ Lancer l'enquête</button>
+        <p class="sub" style="text-align:center;margin-top:10px;font-size:13px">Il compare avec toutes vos pièces (en stock et vendues). Rien n'est créé ni mis en ligne sans toi.</p>
+      </div>
+      <div id="dtRun" style="display:none">
+        <div class="dt-chat" id="dtChat"></div>
+        <div id="dtSim"></div>
+        <div class="dt-dock">
+          <div class="dt-quick" id="dtQuick"></div>
+          <form class="dt-send" onsubmit="event.preventDefault();detAnswer($('#dtRep').value)">
+            <button type="button" class="dt-mic" id="dtMic" onclick="detMic()">🎤</button>
+            <input id="dtRep" placeholder="Ta réponse…" autocomplete="off">
+            <button class="btn primary">➤</button>
+          </form>
+          <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:13px;color:var(--mute)">
+            <button id="dtVoixBtn" onclick="detToggleVoice()"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+<!--@@JS@@-->
+/* =================== RADAR + DÉTECTIVE (ajout déc. 2026) =================== */
+(function(){
+  const i=PAGES.findIndex(p=>p[0]==='connexions');
+  PAGES.splice(i<0?PAGES.length:i,0,['radar','🔎','Radar'],['detective','🕵️','Détective']);
+})();
+const __goAvantRD=go;
+go=function(k){__goAvantRD(k);if(k==='radar')radarLoad();if(k==='detective')detInit();};
+const rdEsc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- RADAR ---------- */
+let RD_DAYS=30;
+async function radarLoad(){
+  $('#rdPer').innerHTML=[[7,'7 jours'],[30,'30 jours'],[90,'3 mois'],[365,'1 an']].map(([d,l])=>`<button class="tab ${d===RD_DAYS?'on':''}" onclick="RD_DAYS=${d};radarLoad()">${l}</button>`).join('');
+  if(!LIVE){$('#rdNone').innerHTML=$('#rdSold').innerHTML='<div class="empty">Disponible seulement sur le vrai Hub</div>';return}
+  $('#rdAdmin').href=LIVE.admin+'edit.php?post_type=product&page=lsmx-radar&jours='+RD_DAYS;
+  try{
+    const r=await fetch(LIVE.root+'lsmx/v1/radar?days='+RD_DAYS,{headers:{'X-WP-Nonce':LIVE.nonce},credentials:'same-origin'});
+    if(!r.ok)throw new Error('erreur '+r.status);
+    const j=await r.json();
+    const list=a=>a&&a.length?a.map(x=>`<div class="rd-row"><div class="rd-n">${x.personnes}<small>PERS.</small></div><div style="flex:1;min-width:0"><b>${rdEsc(x.recherche)}</b><div style="font-size:12px;color:var(--mute)">${x.fois} recherche${x.fois>1?'s':''} · dernière ${new Date(String(x.derniere).replace(' ','T')).toLocaleDateString('fr-FR')}</div></div><a class="btn sm" target="_blank" href="/?s=${encodeURIComponent(x.recherche)}&post_type=product">Tester</a></div>`).join(''):'<div class="empty">Rien pour cette période 👌</div>';
+    $('#rdNone').innerHTML=list(j.introuvables);$('#rdSold').innerHTML=list(j.deja_vendues);
+  }catch(e){$('#rdNone').innerHTML=`<div class="empty">Radar indisponible (${rdEsc(e.message)})</div>`;$('#rdSold').innerHTML=''}
+}
+
+/* ---------- DÉTECTIVE ---------- */
+const DT_MARQUES=['KTM','YAMAHA','HONDA','KAWASAKI','SUZUKI','HUSQVARNA','GASGAS','BETA','SHERCO','TM RACING','FANTIC','RIEJU','TRIUMPH'];
+let DT={shots:[],files:[],hist:[],last:null,busy:false,rec:null};
+let DT_VOIX=true;try{DT_VOIX=localStorage.getItem('lsmx_det_voix')!=='0'}catch(e){}
+function detInit(){detShots();detVoiceBtn()}
+function detReset(){dtStopTalk();DT={shots:[],files:[],hist:[],last:null,busy:false,rec:null};$('#dtChat').innerHTML='';$('#dtSim').innerHTML='';$('#dtQuick').innerHTML='';$('#dtNote').value='';$('#dtStart').style.display='';$('#dtRun').style.display='none';detShots()}
+function detShots(){
+  $('#dtShots').innerHTML=[0,1,2].map(i=>DT.shots[i]?`<div class="dt-shot"><img src="${DT.shots[i]}"><b onclick="DT.shots.splice(${i},1);DT.files.splice(${i},1);detShots()">✕</b></div>`:`<div class="dt-shot">${i===0?'📷':'＋'}</div>`).join('');
+  $('#dtGo').disabled=!DT.shots.length;
+}
+function detShrink(file){return new Promise((ok,ko)=>{const fr=new FileReader();fr.onload=e=>{const im=new Image();im.onload=()=>{
+  const k=Math.min(1,1280/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.82))};im.onerror=ko;im.src=e.target.result};fr.readAsDataURL(file)})}
+function detAddShots(inp){[...inp.files].slice(0,3-DT.shots.length).forEach(f=>detShrink(f).then(d=>{DT.shots.push(d);DT.files.push(f);detShots()}));inp.value=''}
+function detBubble(cls,html){const d=document.createElement('div');d.className=cls;d.innerHTML=html;$('#dtChat').appendChild(d);d.scrollIntoView({behavior:'smooth',block:'end'});return d}
+
+function detSystem(){
+  return `Tu es le "Détective" de LSMX, une entreprise française qui revend des pièces d'occasion et neuves de motocross et d'enduro (KTM, Husqvarna, GasGas, Yamaha, Honda, Kawasaki, Suzuki, Beta, Sherco, TM, Fantic...). On te montre des photos d'une pièce sans référence. Ton but : trouver ce que c'est et sur quelles motos elle se monte (marque, modèle, années).
+
+MÉTHODE
+- Observe d'abord tout : forme, matière, couleur, nombre de dents ou de cannelures visibles, codes ou lettres gravés/moulés (souvent des codes partiels de référence d'origine), logos, marques de fonderie.
+- Puis pose UNE SEULE question à la fois, courte, simple, à laquelle on peut répondre à l'oral les mains sales (oui/non, un nombre, une mesure simple). Choisis toujours la question qui élimine le plus d'hypothèses. Exemples : "Il y a un code gravé sur la face ? Lis-le moi.", "Combien de dents ?", "Combien de cannelures à l'intérieur ?", "Diamètre du trou central en millimètres ?", "Il y a des crabots (ergots) sur le côté ?", "Ça vient d'un 2 temps ou d'un 4 temps ?".
+- Si on te donne des pièces du catalogue LSMX qui ressemblent, sers-t'en (une pièce déjà identifiée chez LSMX est un indice fort), mais ne conclus pas seulement sur le nom.
+- HONNÊTETÉ ABSOLUE : n'invente jamais une référence constructeur. Ne donne une référence que si elle est lue sur la pièce ou si tu en es réellement sûr, sinon laisse "refOEM" vide. Donne un pourcentage de certitude réaliste. Si tu ne peux pas trancher, dis-le et propose ce qu'il faudrait vérifier (vue éclatée CMSNL, mesure précise...).
+- Passe en statut "identifie" seulement quand ta certitude est d'au moins 80 %, ou si on te le demande. Statut "impossible" si les infos ne suffiront jamais.
+
+RÉPONSE : UNIQUEMENT un objet JSON, sans texte autour, sans balises markdown :
+{"observation":"ce que tu vois / as compris, 1 à 2 phrases","statut":"enquete|identifie|impossible","question":"ta prochaine question (vide si identifie)","reponses_rapides":["2 à 5 réponses courtes probables"],"mots_cles":["3 à 6 mots pour chercher dans le catalogue LSMX, ex: pignon, boite, 250, sx"],"hypotheses":[{"piece":"...","motos":"marque modèle années","certitude":0}],"certitude":0,
+"fiche":{"produit":"nom comme sur une fiche (ex: Pignon de boîte 2e vitesse KTM 250 SX)","categorie":"valeur EXACTE parmi : ${Object.keys(PCATS).join(' | ')}","sousCat":"sous-catégorie EXACTE de cette catégorie parmi : ${Object.entries(PCATS).map(([k,o])=>k+' → '+Object.keys(o.subs).join(', ')).join(' ; ')}","marque":"valeur EXACTE parmi : ${DT_MARQUES.join(', ')}","autres_marques":["autres marques compatibles de la même liste"],"modeles":["250 SX"],"annee_debut":2011,"annee_fin":2016,"refOEM":"","description":"2 à 3 phrases factuelles, rien d'inventé"}}
+Remplis "fiche" dès que tu as une hypothèse principale. Écris en français, tutoie l'utilisateur.`;
+}
+
+function detCatalog(mots,max=12){
+  const t=[...new Set((mots||[]).flatMap(m=>norm(m).split(/[^a-z0-9]+/)).filter(w=>w.length>1))];
+  if(!t.length||typeof PARTS==='undefined')return[];
+  return PARTS.map(p=>{const h=' '+norm([p.name,p.cat,p.sub,p.brand,p.model,p.yFrom,p.yTo].join(' ')).replace(/[^a-z0-9]+/g,' ')+' ';let s=0;t.forEach(w=>{if(h.includes(' '+w+' '))s+=2;else if(h.includes(w))s+=1});return{p,s}})
+    .filter(x=>x.s>=2).sort((a,b)=>b.s-a.s).slice(0,max).map(x=>x.p);
+}
+const dtYears=p=>p.yFrom&&p.yTo&&p.yFrom!==p.yTo?p.yFrom+'-'+p.yTo:(p.year||'');
+
+async function detStart(){
+  if(!LIVE){toast('Disponible seulement sur le vrai Hub');return}
+  $('#dtStart').style.display='none';$('#dtRun').style.display='';
+  const note=$('#dtNote').value.trim();
+  detBubble('dt-a',DT.shots.map(s=>`<img src="${s}" style="width:70px;height:70px;object-fit:cover;border-radius:8px;margin:2px">`).join('')+(note?'<div>'+rdEsc(note)+'</div>':''));
+  const c=DT.shots.map(s=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:s.split(',')[1]}}));
+  c.push({type:'text',text:'Voici la pièce à identifier.'+(note?' Ce que je sais déjà : '+note:'')});
+  DT.hist.push({role:'user',content:c});
+  await detTurn();
+}
+async function detTurn(){
+  DT.busy=true;const wait=detBubble('dt-q','<div class="who">Détective</div><i style="color:var(--mute)">J\'examine…</i>');
+  try{
+    const pin=await proxyPin();if(!pin)throw new Error('code LsmxStock manquant');
+    const r=await fetch(PROXY+encodeURIComponent('https://api.anthropic.com/v1/messages'),{method:'POST',headers:{'Content-Type':'application/json','X-LSMX-PIN':pin},
+      body:JSON.stringify({model:'claude-sonnet-5',max_tokens:2000,system:detSystem(),messages:DT.hist})});
+    if(r.status===401){await proxyPinForget();throw new Error('code incorrect, il sera redemandé')}
+    const j=await r.json();
+    if(!j.content||!j.content[0])throw new Error((j.error&&j.error.message)||('erreur '+r.status));
+    const txt=j.content.map(x=>x.text||'').join('');
+    DT.hist.push({role:'assistant',content:txt});
+    const m=txt.match(/\{[\s\S]*\}/);DT.last=JSON.parse(m?m[0]:txt);
+    wait.remove();detShow(DT.last);
+  }catch(e){
+    wait.innerHTML='<div class="who">Détective</div>⚠️ Analyse impossible ('+rdEsc(e.message)+'). Renvoie ta réponse pour réessayer.';
+    if(DT.hist.length&&DT.hist[DT.hist.length-1].role==='user'&&DT.hist.length>1)DT.hist.pop();
+    if(DT.hist.length===1){$('#dtQuick').innerHTML='<button type="button" onclick="detRetryFirst()">↻ Réessayer</button>'}
+  }
+  DT.busy=false;
+}
+async function detRetryFirst(){if(DT.busy)return;$('#dtQuick').innerHTML='';await detTurn()}
+function detShow(d){
+  const hyp=(d.hypotheses||[]).slice(0,3).map(h=>`<div><span class="dt-bar"><i style="width:${+h.certitude||0}%"></i></span><span><b>${rdEsc(h.piece)}</b> · ${rdEsc(h.motos)} <span style="color:var(--mute)">(${+h.certitude||0} %)</span></span></div>`).join('');
+  let html=`<div class="who">Détective · certitude ${+d.certitude||0} %</div>${rdEsc(d.observation||'')}`;
+  if(hyp)html+=`<div class="dt-hyp">${hyp}</div>`;
+  if(d.statut==='enquete'&&d.question)html+=`<div style="margin-top:10px;font-weight:700;font-size:17px">❓ ${rdEsc(d.question)}</div>`;
+  detBubble('dt-q',html);
+  $('#dtQuick').innerHTML=(d.reponses_rapides||[]).concat(d.statut==='enquete'?['🎯 Conclus maintenant']:[]).map(x=>`<button type="button" onclick="detAnswer(this.textContent)">${rdEsc(x)}</button>`).join('');
+  detSimilar(d.mots_cles);
+  if(d.statut==='enquete')dtTalk(d.question);
+  else{dtTalk(d.statut==='identifie'?'J\'ai trouvé : '+((d.fiche&&d.fiche.produit)||'')+'. Vérifie avant de valider.':d.observation);detResult(d)}
+}
+function detSimilar(mots){
+  const l=detCatalog(mots);
+  if(!l.length){$('#dtSim').innerHTML='';return}
+  $('#dtSim').innerHTML=`<div class="card" style="margin-bottom:12px"><h2>👀 Pièces LSMX qui ressemblent</h2><p style="color:var(--mute);font-size:13px;margin-top:-6px">Si l'une est la même que la tienne, appuie sur « C'est la même ».</p><div class="dt-cat">${l.map(p=>`
+    <div class="dt-it">${p.img?`<img loading="lazy" src="${rdEsc(p.img)}">`:''}<div><span class="badge ${p.st==='vendu'?'b-pink':'b-green'}">${p.st==='vendu'?'Vendue':'En stock'}</span><b style="display:block;margin-top:4px">${rdEsc(p.name)}</b><small>${rdEsc([p.brand,p.model,dtYears(p)].filter(Boolean).join(' · '))}</small><small class="mono">UGS ${rdEsc(p.sku)}</small></div>
+    <button onclick="detSame(${p.id})">C'est la même</button></div>`).join('')}</div></div>`;
+}
+function detSame(id){
+  const p=PARTS.find(x=>x.id===id);if(!p)return;
+  detAnswer(`C'est la même pièce que celle-ci, déjà chez LSMX : "${p.name}" (catégorie ${p.cat}${p.sub?' / '+p.sub:''}, marque ${p.brand}, modèle ${p.model||'?'}, années ${dtYears(p)||'?'}, UGS ${p.sku}). Vérifie que c'est cohérent avec mes photos et conclus.`,`✅ C'est la même que ${p.name} (UGS ${p.sku})`);
+}
+async function detAnswer(txt,shown){
+  txt=(txt||'').trim();if(!txt||DT.busy)return;
+  $('#dtRep').value='';dtStopTalk();
+  if(txt==='🎯 Conclus maintenant')txt='Conclus maintenant avec ta meilleure hypothèse (statut "identifie"), en indiquant honnêtement ta certitude.';
+  detBubble('dt-a',rdEsc(shown||txt));
+  let msg=txt;
+  const l=detCatalog((DT.last&&DT.last.mots_cles)||[],15);
+  if(l.length&&!shown)msg+=`\n\n[Pièces du catalogue LSMX qui ressemblent, pour info : ${l.map(p=>`"${p.name}" (${[p.brand,p.model,dtYears(p)].filter(Boolean).join(' ')}, ${p.st==='vendu'?'vendue':'en stock'})`).join(' ; ')}]`;
+  DT.hist.push({role:'user',content:msg});
+  await detTurn();
+}
+function detResult(d){
+  const f=d.fiche||{};if(!f.produit)return;
+  const an=f.annee_debut?(f.annee_fin&&f.annee_fin!=f.annee_debut?f.annee_debut+' à '+f.annee_fin:f.annee_debut):'?';
+  detBubble('card dt-res',`<b style="font-size:18px">${d.statut==='identifie'?'🎯 Pièce identifiée':'🤔 Meilleure piste'}</b> <span style="color:var(--mute)">· certitude ${+d.certitude||0} %</span>
+    <h1 style="font-size:30px;margin:6px 0 10px">${rdEsc(f.produit)}</h1>
+    <div class="kv" style="margin-bottom:12px">
+      <div><small>Catégorie</small><b>${rdEsc(f.categorie||'?')}</b><div style="color:var(--mute);font-size:13px">${rdEsc(f.sousCat||'')}</div></div>
+      <div><small>Marque</small><b>${rdEsc([f.marque].concat(f.autres_marques||[]).filter(Boolean).join(', ')||'?')}</b></div>
+      <div><small>Modèle(s)</small><b>${rdEsc((f.modeles||[]).join(', ')||'?')}</b></div>
+      <div><small>Années</small><b>${rdEsc(an)}</b></div>
+      ${f.refOEM?`<div style="grid-column:span 2"><small>Réf. constructeur (à vérifier)</small><b>${rdEsc(f.refOEM)}</b></div>`:''}
+    </div>
+    <p style="line-height:1.45;margin-bottom:12px">${rdEsc(f.description||'')}</p>
+    <div class="dt-warn">⚠️ Vérifie toi-même avant de valider. Ce bouton ouvre seulement le formulaire « Nouvelle pièce » pré-rempli (avec tes photos) : rien n'est publié tant que tu n'envoies pas. L'UGS est donnée par le Hub comme d'habitude.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <button class="btn primary" style="flex:1;justify-content:center" onclick="detToForm()">✅ C'est bon, remplir « Nouvelle pièce »</button>
+      <button class="btn" onclick="$('#dtRep').focus()">✏️ Corriger / continuer</button>
+    </div>`);
+}
+async function detToForm(){
+  const f=(DT.last&&DT.last.fiche)||{};
+  await openPieceForm();
+  const cat=PCATS[f.categorie]?f.categorie:'';
+  const sub=cat&&PCATS[cat].subs[f.sousCat]?f.sousCat:'';
+  Object.assign(PF.v,{produit:f.produit||'',categorie:cat,sousCat:sub,marque:DT_MARQUES.includes(f.marque)?f.marque:'',
+    anneeDeb:f.annee_debut||'',anneeFin:f.annee_fin||'',desc:(f.description||'')+(f.refOEM?`\nRéf. constructeur : ${f.refOEM}`:'')});
+  PF.marques=(f.autres_marques||[]).filter(m=>DT_MARQUES.includes(m)&&m!==f.marque);
+  PF.modeles=(f.modeles||[]).filter(Boolean);
+  DT.files.forEach(file=>PF.photos.push({file,url:URL.createObjectURL(file)}));
+  pfRender();
+  toast('🕵️ Fiche pré-remplie : vérifie, mets le prix, puis enregistre');
+}
+
+/* voix */
+function detVoiceBtn(){const b=$('#dtVoixBtn');if(b)b.textContent='🔊 Lecture des questions : '+(DT_VOIX?'oui':'non')}
+function detToggleVoice(){DT_VOIX=!DT_VOIX;try{localStorage.setItem('lsmx_det_voix',DT_VOIX?'1':'0')}catch(e){}detVoiceBtn();if(!DT_VOIX)dtStopTalk()}
+function dtTalk(t){if(!DT_VOIX||!t||!('speechSynthesis' in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.05;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('fr'));if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
+function dtStopTalk(){try{speechSynthesis.cancel()}catch(e){}}
+function detMic(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast('Micro non dispo ici : utilise le 🎤 du clavier');$('#dtRep').focus();return}
+  if(DT.rec){DT.rec.stop();return}
+  dtStopTalk();const rec=new SR();DT.rec=rec;rec.lang='fr-FR';rec.interimResults=true;rec.continuous=false;
+  $('#dtMic').classList.add('on');let fin='';
+  rec.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript;$('#dtRep').value=t;if(e.results[e.results.length-1].isFinal)fin=t};
+  rec.onend=()=>{$('#dtMic').classList.remove('on');DT.rec=null;if(fin)detAnswer(fin)};
+  rec.onerror=e=>toast('Micro : '+(e.error==='not-allowed'?'autorise le micro':e.error));
+  rec.start();
+}
+try{const fh=document.querySelector('#p-fournisseurs .head');if(fh)fh.insertAdjacentHTML('beforeend','<button class="btn" onclick="go(\'radar\')">🔎 Radar des recherches</button>')}catch(e){}
+/* fin Radar + Détective */
