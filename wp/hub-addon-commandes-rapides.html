@@ -1,0 +1,62 @@
+<!--@@JS@@-->
+/* =================== COMMANDES RAPIDES (ajout déc. 2026) ===================
+   - À l'ouverture, les commandes (site + eBay) s'affichent dès qu'elles arrivent (2-4 s),
+     sans attendre le rechargement complet du catalogue (10-20 s).
+   - Pastille « Vérification des commandes… » puis « Commandes à jour · HH:MM ».
+   - Vérification automatique toutes les 60 s, et dès qu'on revient sur le Hub (appli ré-ouverte).
+   - Petite alerte quand une nouvelle commande arrive. */
+let CR_WOO=null,CR_EB=null,CR_KNOWN=null,CR_BUSY=false;
+function crTag(txt,color){
+  try{let el=document.getElementById('ordTag');
+    if(!el){const m=document.getElementById('modeTag');if(!m)return;el=document.createElement('div');el.id='ordTag';el.style.cssText='font-size:12px;color:var(--mute);margin-top:3px';m.insertAdjacentElement('afterend',el)}
+    el.innerHTML='<span class="dot" style="background:'+color+'"></span>'+txt}catch(e){}
+}
+function crIds(){return new Set(ORDERS.map(o=>String(o.id)))}
+function crApply(woo,eb,alert){
+  const before=CR_KNOWN||crIds();
+  CR_WOO=woo;if(eb)CR_EB=eb;
+  ORDERS.length=0;(CR_WOO||[]).forEach(o=>{try{ORDERS.push(mapOrder(o))}catch(e){}});
+  if(CR_EB){(CR_EB.orders||[]).forEach(o=>{try{ORDERS.push(mapEbayOrder(o))}catch(e){}})}
+  ORDERS.sort((a,b)=>b.date-a.date);
+  const now=crIds();
+  if(alert&&before.size){const nv=ORDERS.filter(o=>!before.has(String(o.id)));
+    if(nv.length)toast('🛒 '+(nv.length>1?nv.length+' nouvelles commandes':'Nouvelle commande '+(nv[0].src==='ebay'?'eBay':'site')))}
+  CR_KNOWN=now;
+  try{renderOrders()}catch(e){}try{renderHome()}catch(e){}
+  crTag('Commandes à jour · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),'var(--green)');
+}
+async function crSaveCache(){
+  try{const c=await idbGet(HUBCACHE.KEY);if(c&&c.products){c.orders=CR_WOO;if(CR_EB)c.ebay=CR_EB;idbSet(HUBCACHE.KEY,c)}}catch(e){}
+}
+/* Démarrage : même rechargement qu'avant, mais les commandes passent en premier */
+fetchLive=async function(){
+  crTag('Vérification des commandes…','var(--amber)');
+  const F='id,name,sku,status,price,regular_price,stock_quantity,stock_status,categories,attributes,meta_data,images,date_created,permalink';
+  const q=p=>`products?per_page=100&status=any&page=${p}&_fields=${F}`;
+  const prodP=(async()=>{const first=await wc(q(1));let all=first.j;const rest=[];for(let p=2;p<=first.pages;p++)rest.push(wc(q(p)));(await Promise.all(rest)).forEach(x=>all=all.concat(x.j));return all})();
+  const ordP=Promise.all([1,2].map(p=>wc('orders?per_page=100&page='+p).catch(()=>({j:[]})))).then(os=>os.flatMap(x=>x.j));
+  const ebP=hubApi('ebay-orders').catch(e=>{console.warn('ebay',e);return null});
+  const dmP=hubApi('demandes').catch(e=>{console.warn('demandes',e);return null});
+  const supP=hubApi('store/fournisseurs').catch(e=>{console.warn('fournisseurs',e);return null});
+  Promise.all([ordP,ebP]).then(([o,e])=>{if(PARTS.length)crApply(o,e,true)}).catch(()=>{});
+  const[products,orders,ebay,demandes,sup]=await Promise.all([prodP,ordP,ebP,dmP,supP]);
+  CR_WOO=orders;if(ebay)CR_EB=ebay;
+  setTimeout(()=>{CR_KNOWN=crIds();crTag('Commandes à jour · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),'var(--green)')},0);
+  return{at:Date.now(),products,orders,ebay,demandes,sup};
+};
+/* Vérification légère : 1re page des commandes du site + liste eBay */
+async function crPoll(){
+  if(CR_BUSY||!LIVE||!PARTS.length||!PROFILE)return;CR_BUSY=true;
+  crTag('Vérification des commandes…','var(--amber)');
+  try{
+    const[w,e]=await Promise.all([wc('orders?per_page=50&page=1'),hubApi('ebay-orders').catch(()=>null)]);
+    const byId=new Map((CR_WOO||[]).map(o=>[o.id,o]));w.j.forEach(o=>byId.set(o.id,o));
+    const woo=[...byId.values()].sort((a,b)=>new Date(b.date_created)-new Date(a.date_created));
+    crApply(woo,e,true);crSaveCache();
+  }catch(err){console.warn('poll commandes',err);crTag('Vérification des commandes impossible','var(--pink)')}
+  CR_BUSY=false;
+}
+setInterval(()=>{if(document.visibilityState==='visible')crPoll()},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')crPoll()});
+window.addEventListener('pageshow',e=>{if(e.persisted)crPoll()});
+/* fin Commandes rapides */
