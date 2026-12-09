@@ -1,7 +1,7 @@
 <!--@@JS@@-->
 /* =================== APPLI EBAY SUR IPHONE (ajout déc. 2026) ===================
    Sur iPhone, une commande eBay a un bouton « 📱 Appli eBay » qui copie le n° de commande
-   puis ouvre l'application eBay (l'iPhone n'ouvre pas l'appli depuis un lien du Hub).
+   puis ouvre l'application eBay directement sur la pièce vendue (l'iPhone n'ouvre pas l'appli depuis un lien du Hub).
    Sur iPhone, le lien vers le site eBay est remplacé par ce bouton (choix d'Esteban). */
 const AE_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const __openOrderAvantAppliEbay=openOrder;
@@ -12,12 +12,14 @@ openOrder=function(id){
     const o=ORDERS.find(x=>x.id===id);if(!o||o.src!=='ebay')return;
     const a=document.querySelector('#drawer a[href*="/sh/ord/details"]');if(!a)return;
     const b=document.createElement('button');b.type='button';b.className='btn primary';b.textContent='📱 Appli eBay';
-    b.onclick=()=>aeOpen(o.oid||String(o.id).replace(/^eBay /,''));
+    const it=(o.items||[]).find(x=>x&&x.ebayId);
+    b.onclick=()=>aeOpen(o.oid||String(o.id).replace(/^eBay /,''),it&&it.ebayId);
     a.replaceWith(b);
   }catch(e){}
 };
-async function aeOpen(num){
+async function aeOpen(num,itemId){
   try{await navigator.clipboard.writeText(num);toast('N° '+num+' copié · ouverture de l\'appli eBay…')}catch(e){toast('Ouverture de l\'appli eBay…')}
-  setTimeout(()=>{location.href='ebay://'},350);
+  // Lien profond vers la pièce vendue (format reconnu par l'appli eBay iOS) ; sinon simple ouverture de l'appli
+  setTimeout(()=>{location.href=itemId?'ebay://com.ebay.mobile/ebay/link/?nav=item.view&id='+encodeURIComponent(itemId):'ebay://'},350);
 }
 /* fin Appli eBay */
