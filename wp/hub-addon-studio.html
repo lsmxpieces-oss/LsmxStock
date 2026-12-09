@@ -1,0 +1,100 @@
+<!--@@CSS@@-->
+/* ===== Photo studio style B (ajout déc. 2026) ===== */
+.st-btn{margin-top:10px;width:100%;justify-content:center}
+.st-prev{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.st-prev .cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.st-prev img{width:100%;border-radius:10px;display:block;background:#fff}
+.st-prev small{display:block;color:var(--mute);font-size:12px;margin:4px 0 0;text-align:center}
+<!--@@SECTIONS@@-->
+<!--@@JS@@-->
+/* =================== PHOTO STUDIO style B (ajout déc. 2026) =================== */
+const ST_LOGO='/wp-content/uploads/2024/12/cropped-Logo-LSMX@2x.webp';
+let ST_PREV=null;
+const __pfRenderAvantStudio=pfRender;
+pfRender=function(){
+  __pfRenderAvantStudio.apply(this,arguments);
+  try{
+    const z=document.querySelector('#drawer .pfphotos');if(!z||!PF||!PF.photos||!PF.photos.length)return;
+    const box=document.createElement('div');
+    box.innerHTML=`<button type="button" class="btn st-btn" onclick="stStart()">✨ Photo studio LSMX (1re photo ajoutée)</button><div id="stZone">${ST_PREV?stPrevHTML():''}</div>`;
+    z.insertAdjacentElement('afterend',box);
+  }catch(e){}
+};
+function stPrevHTML(){return `<div class="st-prev"><div class="cmp"><div><img src="${ST_PREV.before}"><small>Avant</small></div><div><img src="${ST_PREV.after}"><small>Après (style B)</small></div></div>
+  <div style="color:var(--mute);font-size:13px;margin:10px 0">Vérifie que toutes les pièces sont bien là. L'original reste dans les photos.</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" onclick="stUse()">✅ Mettre en photo principale</button><button type="button" class="btn" onclick="ST_PREV=null;pfCollect();pfRender()">Annuler</button></div></div>`}
+async function stStart(){
+  const p=PF.photos[0];if(!p)return;
+  pfCollect();const z=$('#stZone');if(z)z.innerHTML='<div class="st-prev" style="color:var(--mute)">⏳ Détourage en cours…</div>';
+  try{
+    const blob=await stProcess(p.file);
+    ST_PREV={blob,after:URL.createObjectURL(blob),before:p.url};
+  }catch(e){ST_PREV=null;toast('Photo studio impossible : '+e.message)}
+  pfRender();
+}
+function stUse(){
+  if(!ST_PREV)return;pfCollect();
+  const f=new File([ST_PREV.blob],'studio-'+Date.now()+'.jpg',{type:'image/jpeg'});
+  PF.photos.unshift({file:f,url:ST_PREV.after});
+  if(PF.existing&&PF.existing.length){toast('Photo studio ajoutée en tête des nouvelles photos (les photos existantes restent devant)')}else{toast('✨ Photo studio en photo principale, original gardé')}
+  ST_PREV=null;pfRender();
+}
+const stLoad=src=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ko(new Error('image illisible'));i.src=src});
+
+/* Détourage : le fond LSMX est clair et uniforme → on estime le fond (plan de luminosité)
+   et on garde TOUT ce qui s'en détache (même les toutes petites pièces). */
+async function stProcess(file){
+  const url=URL.createObjectURL(file);const img=await stLoad(url);
+  const MAX=1600,k=Math.min(1,MAX/Math.max(img.width,img.height));
+  const W=Math.round(img.width*k),H=Math.round(img.height*k);
+  const src=document.createElement('canvas');src.width=W;src.height=H;const sx=src.getContext('2d');sx.drawImage(img,0,0,W,H);
+  const px=sx.getImageData(0,0,W,H).data;
+  // basse résolution pour l'analyse
+  const f=4,w=Math.ceil(W/f),h=Math.ceil(H/f);
+  const Lm=new Float32Array(w*h),Cm=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=((Math.min(H-1,y*f))*W+Math.min(W-1,x*f))*4;const r=px[i],g=px[i+1],b=px[i+2];Lm[y*w+x]=(r+g+b)/3;Cm[y*w+x]=Math.max(r,g,b)-Math.min(r,g,b)}
+  // fond = plan ajusté sur les pixels les plus clairs
+  const sorted=Float32Array.from(Lm).sort();const thr=sorted[Math.floor(sorted.length*0.4)];
+  let n=0,Sx=0,Sy=0,Sl=0,Sxx=0,Syy=0,Sxy=0,Sxl=0,Syl=0,Cb=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=Lm[y*w+x];if(v<thr)continue;n++;Sx+=x;Sy+=y;Sl+=v;Sxx+=x*x;Syy+=y*y;Sxy+=x*y;Sxl+=x*v;Syl+=y*v;Cb+=Cm[y*w+x]}
+  const M=[[Sxx,Sxy,Sx],[Sxy,Syy,Sy],[Sx,Sy,n]],R=[Sxl,Syl,Sl];
+  const det=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  const D=det(M),rep=(c)=>M.map((row,i)=>row.map((v,j)=>j===c?R[i]:v));
+  const a=det(rep(0))/D,b=det(rep(1))/D,c=det(rep(2))/D;Cb=Cb/n;
+  let m=new Uint8Array(w*h);const dif=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;const bg=a*x+b*y+c;dif[i]=Math.max(bg-Lm[i],(Cm[i]-Cb)*1.2);m[i]=((bg-Lm[i])>34||(Cm[i]-Cb)>40)?1:0}
+  const morph=(m,er)=>{const o=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=er?1:0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const yy=y+dy,xx=x+dx;const q=(yy<0||xx<0||yy>=h||xx>=w)?0:m[yy*w+xx];if(er){if(!q){v=0}}else if(q){v=1}}o[y*w+x]=v}return o};
+  m=morph(morph(m,true),false);           // ouverture : enlève le grain
+  m=morph(morph(m,false),true);           // fermeture : bouche les trous des bords
+  // composantes : on enlève les poussières et ce qui touche le bord (ombres, vignettage)
+  const lab=new Int32Array(w*h),keep=new Uint8Array(w*h),mg=Math.round(0.05*Math.min(w,h)),minA=w*h*0.0008;let id=0;
+  for(let s=0;s<w*h;s++){if(!m[s]||lab[s])continue;id++;const st=[s];lab[s]=id;const pts=[];let x0=w,x1=0,y0=h,y1=0;
+    while(st.length){const p=st.pop();pts.push(p);const x=p%w,y=(p/w)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      for(const q of [p-1,p+1,p-w,p+w]){if(q<0||q>=w*h)continue;if(Math.abs((q%w)-x)>1)continue;if(m[q]&&!lab[q]){lab[q]=id;st.push(q)}}}
+    let sd=0;for(const p of pts)sd+=dif[p];sd/=pts.length;
+    const border=(x0<=mg||y0<=mg||x1>=w-1-mg||y1>=h-1-mg)&&sd<70; // bord + faible contraste = ombre/vignettage
+    if(pts.length>=minA&&!border)for(const p of pts)keep[p]=1;}
+  // bouche les trous intérieurs (le fond visible au centre d'un pignon est conservé tel qu'en photo)
+  const out=new Uint8Array(w*h),st2=[];for(let x=0;x<w;x++){st2.push(x,(h-1)*w+x)}for(let y=0;y<h;y++){st2.push(y*w,y*w+w-1)}
+  while(st2.length){const p=st2.pop();if(out[p]||keep[p])continue;out[p]=1;const x=p%w;if(x>0)st2.push(p-1);if(x<w-1)st2.push(p+1);if(p>=w)st2.push(p-w);if(p<w*(h-1))st2.push(p+w)}
+  let bx0=w,bx1=0,by0=h,by1=0,cnt=0;
+  const mk=document.createElement('canvas');mk.width=w;mk.height=h;const mx=mk.getContext('2d');const md=mx.createImageData(w,h);
+  for(let i=0;i<w*h;i++){const on=!out[i];md.data[i*4+3]=on?255:0;if(on){cnt++;const x=i%w,y=(i/w)|0;if(x<bx0)bx0=x;if(x>bx1)bx1=x;if(y<by0)by0=y;if(y>by1)by1=y}}
+  if(cnt<minA)throw new Error('aucune pièce détectée sur le fond');
+  mx.putImageData(md,0,0);
+  // masque pleine taille adouci
+  const cut=document.createElement('canvas');cut.width=W;cut.height=H;const cx=cut.getContext('2d');
+  cx.filter='blur(1.5px)';cx.drawImage(mk,0,0,W,H);cx.filter='none';
+  cx.globalCompositeOperation='source-in';cx.filter='brightness(1.06) contrast(1.07)';cx.drawImage(src,0,0);cx.filter='none';
+  const pad=f*2,X0=Math.max(0,bx0*f-pad),Y0=Math.max(0,by0*f-pad),X1=Math.min(W,(bx1+1)*f+pad),Y1=Math.min(H,(by1+1)*f+pad);
+  // composition style B
+  const S=1200,o=document.createElement('canvas');o.width=o.height=S;const ox=o.getContext('2d');
+  const gr=ox.createRadialGradient(S/2,S*0.45,0,S/2,S*0.45,S*0.75);gr.addColorStop(0,'#fafafc');gr.addColorStop(1,'#e2e4ea');ox.fillStyle=gr;ox.fillRect(0,0,S,S);
+  try{const lg=await stLoad(ST_LOGO);ox.globalAlpha=0.09;ox.globalCompositeOperation='multiply';const lw=S*0.88,lh=lw*lg.height/lg.width;ox.drawImage(lg,(S-lw)/2,(S-lh)/2,lw,lh);ox.globalAlpha=1;ox.globalCompositeOperation='source-over'}catch(e){}
+  const bw=S*0.80,bh=S*0.76,cw=X1-X0,ch=Y1-Y0,sc=Math.min(bw/cw,bh/ch),dw=cw*sc,dh=ch*sc,dx=(S-dw)/2,dy=(S-dh)/2;
+  ox.shadowColor='rgba(40,40,50,.35)';ox.shadowBlur=34;ox.shadowOffsetX=12;ox.shadowOffsetY=18;
+  ox.drawImage(cut,X0,Y0,cw,ch,dx,dy,dw,dh);
+  URL.revokeObjectURL(url);
+  return await new Promise(r=>o.toBlob(r,'image/jpeg',0.92));
+}
+/* fin Photo studio */
