@@ -1,0 +1,10 @@
+<!--@@JS@@-->
+/* =================== NOUVELLE PIÈCE : formulaire toujours vierge (ajout déc. 2026) =================== */
+const __openPFAvantReset=openPieceForm;
+openPieceForm=async function(id){
+  if(!id){try{document.querySelectorAll('#drawer textarea,#drawer input').forEach(el=>{if(el.type!=='file')el.value=''})}catch(e){}}
+  const r=await __openPFAvantReset.apply(this,arguments);
+  if(!id&&PF&&PF.mode==='add'&&!PF.__detective){PF.v.desc='';const t=document.getElementById('pf-desc');if(t)t.value=''}
+  return r;
+};
+/* fin reset formulaire */

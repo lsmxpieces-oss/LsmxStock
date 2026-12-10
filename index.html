@@ -1741,6 +1741,7 @@ function buildAttrs(d,annee){
 
 function resetForm(){
   document.querySelectorAll('#pg-add .finp').forEach(el=>el.value='');
+  document.querySelectorAll('#pg-add textarea').forEach(el=>{el.value='';el.textContent='';});
   document.getElementById('f-etat').value='Trés Bon';
   document.getElementById('f-fonct').value='Fonctionnelle';
   document.getElementById('f-origine').value='OUI';
