@@ -1,0 +1,138 @@
+<!--@@JS@@-->
+/* =================== BOUTON « REFORMULER » (style LSMX, ajout déc. 2026) =================== */
+const RF_EXEMPLES=`EXEMPLE 1
+Plaque avant Kawasaki KX60 – 1984 à 2004 – Réf. 58029-1053
+
+Plaque avant porte-numéro d’origine Kawasaki pour KX60.
+
+Compatibilité :
+
+* Kawasaki KX60 – 1984
+* Kawasaki KX60 – 1985
+(… une ligne par année jusqu’à …)
+* Kawasaki KX60 – 2004
+
+Référence constructeur : 58029-1053
+
+État et informations :
+
+* Présente des rayures liées à son utilisation.
+* Aucune fissure constatée.
+* Plastique en bon état structurel.
+* Nettoyage à prévoir.
+* Peut être remontée sur la moto.
+
+Pièce vendue conformément à son état et aux photos présentées.
+
+EXEMPLE 2
+Silencieux DEP Kawasaki KDX 250 – 1991 à 1994
+
+Silencieux d’échappement de marque DEP, compatible avec les Kawasaki KDX 250.
+
+Compatibilité :
+
+* Kawasaki KDX 250 – 1991
+* Kawasaki KDX 250 – 1992
+* Kawasaki KDX 250 – 1993
+* Kawasaki KDX 250 – 1994
+
+État et informations :
+
+* Quelques rayures et traces d’utilisation.
+* Silencieux complet.
+* Une vis de fixation manquante.
+* Nettoyage à prévoir.
+* Pièce pouvant être remontée après nettoyage et remplacement de la vis manquante.
+
+Pièce vendue conformément à son état et aux photos présentées.
+
+EXEMPLE 3
+Kit plastique noir Honda CR85R / CR85RB Expert 2003 à 2007 – Kit incomplet
+
+Kit de plastiques noir pour Honda CR85R et CR85RB Expert.
+
+Compatibilité Honda CR85R :
+
+* 2003
+* 2004
+* 2005
+* 2006
+* 2007
+
+Composition du kit :
+
+* 1 garde-boue avant
+* 1 garde-boue arrière
+* 2 plaques avant
+* 2 plaques latérales
+
+Élément manquant :
+
+* Les ouïes de radiateur ne sont pas présentes.
+
+État :
+
+* Plastiques présentant des rayures liées à leur utilisation.
+* Malgré les marques d’usure, les plastiques restent utilisables et peuvent être remontés sur la moto.
+
+Couleur : Noir.
+
+Kit vendu conformément à la composition et à l’état indiqués.`;
+
+function rfPrompt(){return `Tu rédiges les descriptions de pièces de moto (motocross, enduro, vintage) pour LSMX, revendeur français de pièces d'occasion et neuves. Tu reformules les notes brutes du vendeur EXACTEMENT dans le style LSMX ci-dessous.
+
+STRUCTURE (garde l'ordre, n'ajoute que les blocs utiles) :
+1. Ligne titre : Pièce + marque + modèle – années (« 1984 à 2004 » ou « 1984, 1985, 1986 ») – Réf. XXX si une référence est connue.
+2. Une phrase simple qui dit ce qu'est la pièce.
+3. « Compatibilité : » puis une puce par modèle ET par année (« * Kawasaki KX60 – 1984 »). Plusieurs modèles : un bloc « Compatibilité Honda CR85R : » par modèle.
+4. Si connue : « Référence constructeur : … ».
+5. Selon le cas : « Composition du kit : », « Élément manquant : », « Caractéristiques : ».
+6. « État et informations : » (ou « État : ») en puces courtes, factuelles, commençant par une majuscule et finissant par un point.
+7. Si utile : « Couleur : … ».
+8. Phrase de fin : « Pièce vendue conformément à son état et aux photos présentées. » (adapter : « Pièces vendues… », « Kit vendu conformément à la composition et à l’état indiqués. »). Pour une pièce universelle ou d'adaptation, ajouter avant : « Important : … vérification des dimensions et des fixations avant montage… ».
+
+RÈGLES
+- N'INVENTE RIEN : aucune compatibilité, référence, année, défaut ou qualité qui ne soit pas dans les notes ou les infos de la fiche. Si une info manque, n'en parle pas.
+- Puces avec « * ». Une ligne vide entre chaque bloc. Pas de markdown gras, pas d'emoji, pas de prix, pas de formule commerciale.
+- Ton neutre, honnête et professionnel, en français.
+- Réponds UNIQUEMENT avec la description, rien avant ni après.
+
+${RF_EXEMPLES}`}
+
+async function rfGo(){
+  if(!LIVE){toast('Disponible seulement sur le vrai Hub');return}
+  pfCollect();const v=PF.v,ta=$('#pf-desc'),btn=$('#rfBtn');
+  if(!(v.desc||'').trim()&&!(v.produit||'').trim()){toast('Écris d’abord ta description ou le nom de la pièce');return}
+  const old=v.desc||'';btn.disabled=true;btn.textContent='✍️ Reformulation…';
+  const infos=[['Pièce',v.produit],['Marque',[v.marque,...(PF.marques||[])].filter(Boolean).join(', ')],['Modèle(s)',(PF.modeles||[]).join(', ')],
+    ['Année début',v.anneeDeb],['Année fin',v.anneeFin],['État général',v.etat],['Fonctionnement',v.fonct],['Marque de la pièce',v.marqueP],['Couleur',v.couleur&&v.couleur!=='Aucune'?v.couleur:''],['N° série / référence',v.serie]]
+    .filter(([,x])=>x!==undefined&&x!==null&&String(x).trim()).map(([k,x])=>`${k} : ${x}`).join('\n');
+  try{
+    const pin=await proxyPin();if(!pin)throw new Error('code manquant');
+    const r=await fetch(PROXY+encodeURIComponent('https://api.anthropic.com/v1/messages'),{method:'POST',headers:{'Content-Type':'application/json','X-LSMX-PIN':pin},
+      body:JSON.stringify({model:'claude-sonnet-5',max_tokens:1800,system:rfPrompt(),messages:[{role:'user',content:`INFOS DE LA FICHE :\n${infos||'(aucune)'}\n\nNOTES DU VENDEUR À REFORMULER :\n${old||'(aucune note)'}`}]})});
+    if(r.status===401){await proxyPinForget();throw new Error('code incorrect')}
+    const j=await r.json();const t=(j.content||[]).map(c=>c.text||'').join('').trim();
+    if(!t)throw new Error((j.error&&j.error.message)||'réponse vide');
+    PF.v.desc=t;PF.__rfAvant=old;PF.__rfFait=true;pfRender();toast('✨ Description reformulée : relis-la avant de publier');
+  }catch(e){toast('❌ Reformulation impossible : '+e.message);btn.disabled=false;btn.textContent='✨ Reformuler'}
+}
+function rfAnnuler(){pfCollect();if(PF.__rfAvant===undefined)return;PF.v.desc=PF.__rfAvant;PF.__rfFait=false;delete PF.__rfAvant;pfRender()}
+
+// bouton à côté de « Description »
+const __pfRenderAvantRF=pfRender;
+pfRender=function(){
+  __pfRenderAvantRF.apply(this,arguments);
+  try{
+    const ta=document.getElementById('pf-desc');if(!ta||document.getElementById('rfBtn'))return;
+    const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;margin-top:6px;flex-wrap:wrap';
+    bar.innerHTML=`<button type="button" class="btn sm primary" id="rfBtn" onclick="rfGo()">✨ Reformuler</button>${PF.__rfAvant!==undefined?'<button type="button" class="btn sm" onclick="rfAnnuler()">↩︎ Revenir à mon texte</button>':''}`;
+    ta.insertAdjacentElement('afterend',bar);
+  }catch(e){}
+};
+// si la description a été reformulée avec le bouton, l'IA de publication ne la réécrit pas une 2e fois
+const __pIAAvantRF=pIA;
+pIA=async function(){const r=await __pIAAvantRF.apply(this,arguments);if(PF&&PF.__rfFait&&r)delete r.description;return r};
+const __openPFAvantRF=openPieceForm;
+openPieceForm=async function(){const r=await __openPFAvantRF.apply(this,arguments);if(PF){PF.__rfFait=false;delete PF.__rfAvant}return r};
+/* fin bouton Reformuler */
