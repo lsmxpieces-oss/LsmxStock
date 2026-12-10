@@ -86,13 +86,13 @@ STRUCTURE (garde l'ordre, n'ajoute que les blocs utiles) :
 2. Une phrase simple qui dit ce qu'est la pièce.
 3. « Compatibilité : » puis une puce par modèle ET par année (« * Kawasaki KX60 – 1984 »). Plusieurs modèles : un bloc « Compatibilité Honda CR85R : » par modèle.
 4. Si connue : « Référence constructeur : … ».
-5. Selon le cas : « Composition du kit : », « Élément manquant : », « Caractéristiques : ».
+5. Seulement si c'est un kit ou un lot de plusieurs pièces : « Composition du kit : » ; si une partie manque : « Élément manquant : » ; pour une pièce de marque ou universelle : « Caractéristiques : ». Pour une pièce seule, pas de bloc Composition.
 6. « État et informations : » (ou « État : ») en puces courtes, factuelles, commençant par une majuscule et finissant par un point.
 7. Si utile : « Couleur : … ».
 8. Phrase de fin : « Pièce vendue conformément à son état et aux photos présentées. » (adapter : « Pièces vendues… », « Kit vendu conformément à la composition et à l’état indiqués. »). Pour une pièce universelle ou d'adaptation, ajouter avant : « Important : … vérification des dimensions et des fixations avant montage… ».
 
 RÈGLES
-- N'INVENTE RIEN : aucune compatibilité, référence, année, défaut ou qualité qui ne soit pas dans les notes ou les infos de la fiche. Si une info manque, n'en parle pas.
+- N'INVENTE RIEN (ni « fonctionnelle », ni « bon état », ni « testée » si ce n'est pas écrit dans les notes) : aucune compatibilité, référence, année, défaut ou qualité qui ne soit pas dans les notes ou les infos de la fiche. Si une info manque, n'en parle pas.
 - Puces avec « * ». Une ligne vide entre chaque bloc. Pas de markdown gras, pas d'emoji, pas de prix, pas de formule commerciale.
 - Ton neutre, honnête et professionnel, en français.
 - Réponds UNIQUEMENT avec la description, rien avant ni après.
@@ -105,7 +105,7 @@ async function rfGo(){
   if(!(v.desc||'').trim()&&!(v.produit||'').trim()){toast('Écris d’abord ta description ou le nom de la pièce');return}
   const old=v.desc||'';btn.disabled=true;btn.textContent='✍️ Reformulation…';
   const infos=[['Pièce',v.produit],['Marque',[v.marque,...(PF.marques||[])].filter(Boolean).join(', ')],['Modèle(s)',(PF.modeles||[]).join(', ')],
-    ['Année début',v.anneeDeb],['Année fin',v.anneeFin],['État général',v.etat],['Fonctionnement',v.fonct],['Marque de la pièce',v.marqueP],['Couleur',v.couleur&&v.couleur!=='Aucune'?v.couleur:''],['N° série / référence',v.serie]]
+    ['Année début',v.anneeDeb],['Année fin',v.anneeFin],['Marque de la pièce',v.marqueP],['Couleur',v.couleur&&v.couleur!=='Aucune'?v.couleur:''],['N° série / référence',v.serie]]
     .filter(([,x])=>x!==undefined&&x!==null&&String(x).trim()).map(([k,x])=>`${k} : ${x}`).join('\n');
   try{
     const pin=await proxyPin();if(!pin)throw new Error('code manquant');
