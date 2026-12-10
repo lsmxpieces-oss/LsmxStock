@@ -1,0 +1,11 @@
+<!--@@JS@@-->
+/* =================== DESCRIPTION : le cadre s'agrandit avec le texte (ajout déc. 2026) =================== */
+function asFit(t){if(!t)return;t.style.overflow='hidden';t.style.resize='none';t.style.height='auto';t.style.height=(t.scrollHeight+4)+'px'}
+const __pfRenderAvantAS=pfRender;
+pfRender=function(){
+  __pfRenderAvantAS.apply(this,arguments);
+  const t=document.getElementById('pf-desc');if(!t)return;
+  t.addEventListener('input',()=>asFit(t));
+  requestAnimationFrame(()=>asFit(t));setTimeout(()=>asFit(t),300);
+};
+/* fin cadre description */
