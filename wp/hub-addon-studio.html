@@ -72,7 +72,11 @@ async function stProcess(file){
     while(st.length){const p=st.pop();pts.push(p);const x=p%w,y=(p/w)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
       for(const q of [p-1,p+1,p-w,p+w]){if(q<0||q>=w*h)continue;if(Math.abs((q%w)-x)>1)continue;if(m[q]&&!lab[q]){lab[q]=id;st.push(q)}}}
     let sd=0;for(const p of pts)sd+=dif[p];sd/=pts.length;
-    const border=(x0<=mg||y0<=mg||x1>=w-1-mg||y1>=h-1-mg)&&sd<70; // bord + faible contraste = ombre/vignettage
+    // netteté du contour : une pièce a des bords francs, une ombre ou une zone de fond a des bords flous
+    let eg=0,ec=0;for(const p of pts){const x=p%w;if(x<1||x>=w-1||p<w||p>=w*(h-1))continue;if(m[p-1]&&m[p+1]&&m[p-w]&&m[p+w])continue;
+      const gx=Math.abs(Lm[p+1]-Lm[p-1]),gy=Math.abs(Lm[p+w]-Lm[p-w]);eg+=Math.max(gx,gy);ec++}
+    eg=ec?eg/ec:0;
+    const border=eg<30||((x0<=mg||y0<=mg||x1>=w-1-mg||y1>=h-1-mg)&&sd<70); // bords flous = ombre ou zone de fond
     if(pts.length>=minA&&!border)for(const p of pts)keep[p]=1;}
   // bouche les trous intérieurs (le fond visible au centre d'un pignon est conservé tel qu'en photo)
   const out=new Uint8Array(w*h),st2=[];for(let x=0;x<w;x++){st2.push(x,(h-1)*w+x)}for(let y=0;y<h;y++){st2.push(y*w,y*w+w-1)}
@@ -90,7 +94,7 @@ async function stProcess(file){
   // composition style B
   const S=1200,o=document.createElement('canvas');o.width=o.height=S;const ox=o.getContext('2d');
   const gr=ox.createRadialGradient(S/2,S*0.45,0,S/2,S*0.45,S*0.75);gr.addColorStop(0,'#fafafc');gr.addColorStop(1,'#e2e4ea');ox.fillStyle=gr;ox.fillRect(0,0,S,S);
-  try{const lg=await stLoad(ST_LOGO);ox.globalAlpha=0.09;ox.globalCompositeOperation='multiply';const lw=S*0.88,lh=lw*lg.height/lg.width;ox.drawImage(lg,(S-lw)/2,(S-lh)/2,lw,lh);ox.globalAlpha=1;ox.globalCompositeOperation='source-over'}catch(e){}
+  try{const lg=await stLoad(ST_LOGO);ox.globalAlpha=0.07;ox.globalCompositeOperation='multiply';const lw=S*0.88,lh=lw*lg.height/lg.width;ox.drawImage(lg,(S-lw)/2,(S-lh)/2,lw,lh);ox.globalAlpha=1;ox.globalCompositeOperation='source-over'}catch(e){}
   const bw=S*0.80,bh=S*0.76,cw=X1-X0,ch=Y1-Y0,sc=Math.min(bw/cw,bh/ch),dw=cw*sc,dh=ch*sc,dx=(S-dw)/2,dy=(S-dh)/2;
   ox.shadowColor='rgba(40,40,50,.35)';ox.shadowBlur=34;ox.shadowOffsetX=12;ox.shadowOffsetY=18;
   ox.drawImage(cut,X0,Y0,cw,ch,dx,dy,dw,dh);
