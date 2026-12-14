@@ -1,0 +1,15 @@
+<!--@@CSS@@-->
+/* ===== Pas de zoom (ajout déc. 2026) ===== */
+html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+input,select,textarea{font-size:16px!important} /* iPhone zoome tout seul sur un champ en dessous de 16px */
+<!--@@JS@@-->
+/* =================== PAS DE ZOOM (ajout déc. 2026) =================== */
+(function(){
+  let m=document.querySelector('meta[name="viewport"]');
+  if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}
+  m.setAttribute('content','width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+  ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+  document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+  let last=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-last<300&&!e.target.closest('input,textarea,select'))e.preventDefault();last=n},{passive:false});
+})();
+/* fin pas de zoom */
