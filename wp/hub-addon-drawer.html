@@ -1,0 +1,29 @@
+<!--@@CSS@@-->
+/* ===== Fiche : pas de défilement de la page derrière (ajout déc. 2026) ===== */
+.drawer{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.veil{touch-action:none;overscroll-behavior:contain}
+body.dr-lock{position:fixed;left:0;right:0;width:100%;overflow:hidden}
+<!--@@JS@@-->
+/* =================== FICHE : page bloquée derrière + rester sur « Nouvelle pièce » (ajout déc. 2026) =================== */
+let __drY=0;
+const __openDrawerAvantLock=openDrawer;
+openDrawer=function(){
+  if(!document.body.classList.contains('dr-lock')){__drY=window.scrollY||0;document.body.style.top=(-__drY)+'px';document.body.classList.add('dr-lock')}
+  return __openDrawerAvantLock.apply(this,arguments);
+};
+const __closeDrawerAvantLock=closeDrawer;
+closeDrawer=function(){
+  const r=__closeDrawerAvantLock.apply(this,arguments);
+  if(document.body.classList.contains('dr-lock')){document.body.classList.remove('dr-lock');document.body.style.top='';window.scrollTo(0,__drY)}
+  return r;
+};
+// après « Publier », on reste sur une nouvelle fiche vierge pour enchaîner
+const __pfSaveAvantStay=pfSave;
+pfSave=async function(){
+  const ajout=PF&&PF.mode==='add';
+  const r=await __pfSaveAvantStay.apply(this,arguments);
+  const ferme=!document.getElementById('drawer').classList.contains('show');
+  if(ajout&&ferme){await openPieceForm();}
+  return r;
+};
+/* fin fiche */
