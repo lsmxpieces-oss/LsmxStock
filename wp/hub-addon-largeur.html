@@ -1,0 +1,13 @@
+<!--@@CSS@@-->
+/* ===== Pages fixes en largeur sur téléphone (ajout déc. 2026) ===== */
+html,body{overflow-x:hidden;max-width:100%}
+@media (max-width:900px){
+  .page{overflow-x:hidden;max-width:100vw}
+  .tbl{width:100%}
+  .tbl td:first-child,.tbl th:first-child{width:100%;max-width:0}
+  .tbl td,.tbl th{padding:10px 8px}
+  .cell-main{min-width:0}.cell-main>div{min-width:0}
+  .cell-main b{overflow-wrap:anywhere}
+  .cell-main small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tbl td:nth-child(2),.tbl td:nth-child(3){white-space:nowrap}
+}
