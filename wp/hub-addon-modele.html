@@ -1,0 +1,11 @@
+<!--@@JS@@-->
+/* =================== MODÈLE TAPÉ MAIS PAS VALIDÉ : on le garde (ajout déc. 2026) =================== */
+const __pfCollectAvantModele=pfCollect;
+pfCollect=function(){
+  const r=__pfCollectAvantModele.apply(this,arguments);
+  try{const el=document.getElementById('pfModele');const v=(el&&el.value||'').trim().replace(/\s+/g,' ');
+    if(v&&PF&&Array.isArray(PF.modeles)&&!PF.modeles.some(x=>x.toUpperCase()===v.toUpperCase()))PF.modeles.push(v);
+    if(el&&v)el.value='';}catch(e){}
+  return r;
+};
+/* fin modèle */
