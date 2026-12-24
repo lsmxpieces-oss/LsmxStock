@@ -1,0 +1,31 @@
+<!--@@JS@@-->
+/* =================== ÉTAT « NEUF » → rangé dans « Pièces neuves » (ajout déc. 2026) =================== */
+const PCATS_NEUF_ID=48;
+const PCATS_NEUF={"Admission / Carburation":{"id":536,"subs":{"Boîte à air":540,"Boîtier injection":538,"Carburateur":537,"Filtre à air":539,"Pipe d'admission":541,"Pompe à essence":542,"Réservoir":543}},"Carénages":{"id":595,"subs":{"Garde boue arrière":598,"Garde-boue avant":597,"Kit déco":603,"Kit plastique":596,"Ouïes de radiateur":599,"Plaque avant":600,"Plaques latérales":601,"Protège mains / radiateur / cadre / sabot moteur":604,"Selle et housse de selle":602}},"Commandes / Poste de pilotage":{"id":586,"subs":{"Câbles (embrayage, gaz)":591,"Cocottes":590,"Guidon / mousse de guidon":587,"Leviers (embrayage / frein)":589,"Pédale de frein":594,"Poignées":588,"Repose-pieds":592,"Sélecteur":593}},"Échappement":{"id":544,"subs":{"Bride / raccord":548,"Collecteur / échappement":547,"Ligne complète":545,"Ressorts échappement":549,"Silencieux":546}},"Électricité":{"id":567,"subs":{"Batterie":569,"Capteurs":572,"CDI / ECU":570,"Démarreur":571,"Faisceau électrique":568}},"Freinage":{"id":561,"subs":{"Disques":563,"Durites de frein":566,"Étriers":562,"Maître-cylindre":565,"Plaquettes":564}},"Partie cycle":{"id":550,"subs":{"Biellettes":554,"Boucle arrière":553,"Bras oscillant":552,"Cadre":551,"Té de fourche / pontets":555}},"Pièces moteur":{"id":522,"subs":{"Allumage (stator, rotor)":533,"Arbre à cames":527,"Bielles":529,"Boîte de vitesses":532,"Carter moteur":530,"Culasse":525,"Cylindre":523,"Embrayage":531,"Joints moteur":535,"Piston":524,"Pompe à eau":534,"Soupapes":526,"Vilebrequin":528}},"Refroidissement":{"id":605,"subs":{"Durites":607,"Radiateur":606,"Vase d'expansion":609,"Ventilateur":608}},"Roues":{"id":579,"subs":{"Jantes":582,"Moyeu":583,"Pneus":585,"Rayons":584,"Roue arrière":581,"Roue avant":580}},"Suspension":{"id":556,"subs":{"Amortisseur arrière":558,"Fourche":557,"Pièces de suspension (bagues, joints, kit départ...)":560,"Ressorts":559}},"Transmission":{"id":573,"subs":{"Chaîne":574,"Couronne":575,"Guide chaîne":578,"Kit chaîne":577,"Pignon":576}},"Visserie / Divers":{"id":610,"subs":{"Axes moteur / axes bras oscillant / axes roues":612,"Entretoises":613,"Kits visseries":611}}};
+const PCATS_NEUF_ALL=new Set([PCATS_NEUF_ID,...Object.values(PCATS_NEUF).flatMap(o=>[o.id,...Object.values(o.subs)])]);
+const PCATS_OCC_ALL=new Set([36,...Object.values(PCATS).flatMap(o=>[o.id,...Object.values(o.subs)])]);
+const __pCatsAvantNeuf=pCats;
+pCats=function(d){
+  if(String(d.etat||'').toLowerCase()!=='neuf')return __pCatsAvantNeuf(d);
+  const c=[{id:PCATS_NEUF_ID}];const o=PCATS_NEUF[d.categorie];
+  if(o){c.push({id:o.id});if(d.sousCat&&o.subs[d.sousCat])c.push({id:o.subs[d.sousCat]})}
+  return c;
+};
+// modification d'une pièce neuve : retrouver sa catégorie dans l'arbre « Pièces neuves »
+const __openPFAvantNeuf=openPieceForm;
+openPieceForm=async function(id){
+  const r=await __openPFAvantNeuf.apply(this,arguments);
+  try{
+    if(id&&PF&&PF.mode==='edit'){
+      const p=PARTS.find(x=>x.id===id);let cats=null;
+      try{cats=((await wc('products/'+id+'?_fields=categories')).j.categories||[]).map(c=>c.id)}catch(e){}
+      if(cats){
+        if(!PF.v.categorie){for(const[k,o]of Object.entries(PCATS_NEUF)){if(cats.includes(o.id)){PF.v.categorie=k;for(const[s,sid]of Object.entries(o.subs))if(cats.includes(sid))PF.v.sousCat=s}}}
+        PF.keepCats=(PF.keepCats||[]).filter(x=>!PCATS_NEUF_ALL.has(x)&&!PCATS_OCC_ALL.has(x));
+        pfRender();
+      }
+    }
+  }catch(e){}
+  return r;
+};
+/* fin état neuf */
